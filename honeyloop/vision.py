@@ -163,11 +163,11 @@ def free_hives(image):
     h, w = image.shape[:2]
     middles = {1: 0.886, 2: 0.690, 3: 0.497, 4: 0.302, 5: 0.112}  # fraction of 1920x1009
     b, g, r = (image[int(h * 0.298):int(h * 0.325)].astype(int)[:, :, i] for i in range(3))
-    red = (r > 190) & (g < 110) & (b < 110)
+    red = (r > 240) & (g < 110) & (b < 110)  # arrows glow; red bees and painted pads don't
     out = []
     for slot, m in middles.items():
         x = int(w / 2 + (m - 0.5) * 1920 * h / 1009)
         span = int(0.035 * h)
-        if red[:, max(0, x - span):max(0, x + span)].sum() > 0.00006 * h * h:
+        if red[:, max(0, x - span):max(0, x + span)].sum() > 0.00015 * h * h:
             out.append(slot)
     return out

@@ -56,7 +56,7 @@ look a little better than it is.
 |---|---|
 | Token detection, staying in the field | works live |
 | Reading quests, also half-finished ones | works live |
-| Hive selection | works live for hives 4 and 5; hive 2 failed once (it now retries another) |
+| Hive selection | works live (hives 2, 4 and 5 tested); tries another if one fails |
 | Move speed, haste, making honey | works live |
 | Walking without the red cannon, there and back | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower; other fields not yet |
 | Black Bear, including his 75 story quests | works live |

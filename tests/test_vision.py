@@ -45,4 +45,6 @@ def test_hidden_bar_is_unknown_not_empty():
 
 def test_free_hives_from_spawn():
     assert vision.free_hives(cv2.imread(str(Path(__file__).parent / "spawn_row.png"))) == [3, 5]
+    # A claimed pad with red paint and red bees on it, seen in the live game.
+    assert vision.free_hives(cv2.imread(str(Path(__file__).parent / "spawn_painted.png"))) == [4, 5]
     assert vision.free_hives(np.full((1009, 1920, 3), 120, np.uint8)) == []
