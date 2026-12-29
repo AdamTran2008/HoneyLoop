@@ -1,0 +1,173 @@
+"""Read game UI from pixels: templates, backpack, free hives.
+
+Images are BGR numpy arrays. Every reader returns None when unsure instead of guessing.
+Template images and pixel offsets come from Natro Macro (GPL-3.0).
+"""
+from functools import lru_cache
+
+import cv2
+import numpy as np
+
+from .config import ROOT
+
+IMG = ROOT / "honeyloop" / "data" / "img"
+
+
+@lru_cache(maxsize=None)
+def template(name):
+    raw = cv2.imread(str(IMG / f"{name}.png"), cv2.IMREAD_UNCHANGED)
+    if raw is None:
+        raise FileNotFoundError(name)
+    if raw.dtype != np.uint8:
+        raw = (raw // 257).astype(np.uint8)
+    if raw.ndim == 2:
+        raw = cv2.cvtColor(raw, cv2.COLOR_GRAY2BGRA)
+    if raw.shape[2] == 3:
+        raw = cv2.cvtColor(raw, cv2.COLOR_BGR2BGRA)
+    return raw[:, :, :3], raw[:, :, 3] > 0
+
+
+def find(image, name, tolerance, misses=0.0):
+    """(x, y) where the visible template pixels are within `tolerance`, else None.
+
+    misses: fraction of pixels allowed to differ, for text the game renders slightly
+    differently. With misses the best match wins, otherwise the topmost one.
+    """
+    tmpl, mask = template(name)
+    h, w = tmpl.shape[:2]
+    if image.shape[0] < h or image.shape[1] < w or not mask.any():
+        return None
+    m3 = np.repeat(mask[:, :, None], 3, 2).astype(np.float32)
+    # Cheap filter first: squared error can't exceed this at a true match.
+    sq = cv2.matchTemplate(image.astype(np.float32), tmpl.astype(np.float32), cv2.TM_SQDIFF, mask=m3)
+    limit = (tolerance ** 2 + 1 + misses * 255 ** 2) * mask.sum() * 3
+    spots = np.argwhere(sq <= limit)
+    if misses:
+        spots = sorted(spots, key=lambda p: sq[p[0], p[1]])
+    for y, x in spots[:2000]:
+        diff = np.abs(image[y:y + h, x:x + w].astype(int) - tmpl.astype(int)).max(axis=2)[mask]
+        if (diff > tolerance).mean() <= misses:
+            return int(x), int(y)
+    return None
+
+
+def ui_offset(image):
+    """How far down the game UI sits, from the "Pollen" label. None if it isn't visible."""
+    mid = image.shape[1] // 2
+    area = image[:100, max(0, mid - 5):mid + 65].copy()
+    # In a dark place the black background would match the dark letters, so blank those rows.
+    area[(area.min(axis=2) > 140).mean(axis=1) < 0.3] = 255
+    p = find(area, "bm_toppollen", 60, misses=0.2)
+    if p is None:
+        return None
+    _, mask = template("bm_toppollen")
+    panel = area[p[1]:p[1] + mask.shape[0], p[0]:p[0] + mask.shape[1]][~mask]
+    # Dark text must sit on the pale panel, or a black loading screen would match.
+    return p[1] - 14 if np.median(panel) > 150 else None
+
+
+def empty_prompt(area):
+    """The "To Make Honey, Collect Pollen" banner: we are at our hive with an empty bag.
+
+    Its letters are drawn slightly differently from the template, so match loosely, but only
+    thin white strokes on the blue banner. Solid white (sky, the E key) would match anything.
+    """
+    area, i = area.copy(), area.astype(int)
+    white = (area.min(axis=2) > 200).astype(np.uint8)
+    solid = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    area[cv2.dilate(solid, np.ones((5, 5), np.uint8)) > 0] = 0
+    area[((i[:, :, 0] - i[:, :, 2]) > 80).mean(axis=1) < 0.2] = 0
+    return find(area, "bm_collectpollen", 20, misses=0.1) is not None
+
+
+MENU_X = {"eggs": 28, "quest": 84, "bees": 140, "badges": 196, "system": 252, "shop": 308}
+
+
+def open_menu(image, offset_y):
+    """Which left-hand menu is open. Its button turns from see-through to solid white."""
+    y = offset_y + 108
+    for name, x in MENU_X.items():
+        if (image[y - 20:y + 20, x - 20:x + 20].min(axis=2) >= 250).mean() > 0.2:
+            return name
+    return None
+
+
+def haste(image, offset_y):
+    """How many haste stacks are running (0 = none). Each makes you walk 10% faster.
+
+    The icon is a grey runner on a white pane that drains downwards, in the row of buffs.
+    Melody has the same white pane, but with a black note where the runner has none.
+    """
+    strip = image[offset_y + 36:offset_y + 74]
+    for x in range(0, 38 * 14, 38):
+        cell = strip[:, x + 1:x + 39]
+        if cell.shape != (38, 38, 3):
+            break
+        low, high = cell.min(axis=2), cell.max(axis=2)
+        pane = ((low > 225) & (high < 250))[-4:, :24].mean()
+        if pane < 0.5 or (high[-12:-2, :14] < 60).mean() > 0.25:
+            continue
+        digit = cell[19:, 19:]
+        if (digit.max(axis=2) < 60).mean() < 0.08:  # no outlined number: a single stack
+            return 1
+        grey = cv2.cvtColor(strip[19:, x + 20:x + 42], cv2.COLOR_BGR2GRAY)
+        sheet = cv2.imread(str(IMG / "haste_digits.png"), 0)
+        scores = [cv2.matchTemplate(grey, sheet[:, i:i + 12], cv2.TM_CCOEFF_NORMED).max()
+                  for i in range(0, sheet.shape[1], 12)]
+        best = int(np.argmax(scores))
+        return best + 2 if scores[best] > 0.5 else 7  # 7 and up haven't been seen yet
+    return 0
+
+
+BAR_X, BAR_W = 59, 220  # the pollen bar, relative to the middle of the window
+
+
+def backpack(image, offset_y):
+    """Percent full, measured as the coloured part of the pollen bar.
+
+    offset_y must come from ui_offset, so an empty bar isn't confused with a hidden one.
+    """
+    if offset_y is None:
+        return None
+    x, y = image.shape[1] // 2 + BAR_X, offset_y + 6
+    if y < 0 or y >= image.shape[0] or x + BAR_W > image.shape[1]:
+        return None
+    line = image[y, x:x + BAR_W].astype(int)
+    coloured = line.max(axis=1) - line.min(axis=1) > 90  # fill is vivid, the rest is grey
+    grey = np.flatnonzero(~coloured)
+    return 100.0 * (grey[0] if len(grey) else BAR_W) / BAR_W
+
+
+def facing_hives(image):
+    """Score 0-1 for how squarely the camera faces the golden wall behind the hives.
+
+    Seen from the side the wall fills only one half, so the emptier half is the score.
+    """
+    h, w = image.shape[:2]
+    b, g, r = (image[int(h * .12):int(h * .45), :, k].astype(int) for k in range(3))
+    gold = (r > 110) & (r - b > 70) & (g > r * .55) & (g < r * .93)
+    return float(min(gold[:, :w // 2].mean(), gold[:, w // 2:].mean()))
+
+
+def pollen_digits(image, offset_y):
+    """The white text on the pollen bar as a mask. If it stops changing we aren't gathering."""
+    x = image.shape[1] // 2 + BAR_X
+    return image[offset_y + 8:offset_y + 30, x:x + BAR_W].min(axis=2) > 215
+
+
+def free_hives(image):
+    """Hive slots (1 = nearest the cannon ramp) marked by a red arrow, seen from spawn.
+
+    Measured on the live game: pads sit in a row just above a third of the way down.
+    """
+    h, w = image.shape[:2]
+    middles = {1: 0.886, 2: 0.690, 3: 0.497, 4: 0.302, 5: 0.112}  # fraction of 1920x1009
+    b, g, r = (image[int(h * 0.298):int(h * 0.325)].astype(int)[:, :, i] for i in range(3))
+    red = (r > 190) & (g < 110) & (b < 110)
+    out = []
+    for slot, m in middles.items():
+        x = int(w / 2 + (m - 0.5) * 1920 * h / 1009)
+        span = int(0.035 * h)
+        if red[:, max(0, x - span):max(0, x + span)].sum() > 0.00006 * h * h:
+            out.append(slot)
+    return out

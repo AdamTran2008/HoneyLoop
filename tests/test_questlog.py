@@ -1,0 +1,84 @@
+"""Text exactly as the OCR returned it from a real, half-finished quest log."""
+import pytest
+
+from honeyloop.questlog import Line, Log, giver_of, objective
+from honeyloop.quests import State
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Collect57.000.000Pollenfromthe SunflowerField.7.152.980/57.000.000", ("collect", "sunflower", False)),
+    ("Collect10.oooPollenfromtheSunflower Field.Complete!", ("collect", "sunflower", True)),
+    ("Collect4.000.000.000WhitePollen 1.923.917/4.000.000.000", ("collect", "white", False)),
+    ("Collect10.000.000Pollenfromthe PumpkinPatch.5.760/10.000.000", ("collect", "pumpkin", False)),
+    ("Collect 500 Pollen. 500/500", ("collect", "any", True)),
+])
+def test_pollen_objectives(text, want):
+    o = objective(text)
+    assert (o.action, o.target, o.done) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000", "Defeat 100FireAnts. 91/100",
+    "Collect 2 Hours of Satisfying Nectar. (0%)", "Match80PairsinMemoryMatchGames. 9/80"])
+def test_things_we_cannot_farm_are_not_fields(text):
+    o = objective(text)
+    assert o.action == "other" and not o.done
+
+
+def test_titles():
+    assert objective("BrownBear:Sun-Dand") is None
+    assert giver_of("BrownBear:Sun-Dand") == "brown" and giver_of("BuckoBee:Clean-up") == "bucko"
+    assert giver_of("PolarBear'sBeesmasFeast") == "other"
+
+
+def page(*texts, top=20):
+    """Each text gets its own box; "|" splits it over two lines."""
+    out = []
+    for i, t in enumerate(texts):
+        for j, part in enumerate(t.split("|")):
+            y = top + 50 * i + 16 * j
+            out.append(Line(part, y, y + 14))
+    return out
+
+
+SUN = "Collect57.000.000Pollenfromthe|SunflowerField.7.152.980/57.000.000"
+DAND = "Collect57.000.000Pollenfromthe|DandelionField.Complete!"
+
+
+def test_quest_split_over_two_pages():
+    log = Log()
+    assert log.add(page("BrownBear:Sun-Dand", SUN), 800)
+    assert log.add(page(SUN, DAND, "HoneyBee'sHoneyHunt", "Collect9.oo0HoneyTokens.|2.174/9.000"), 800)
+    assert not log.add(page(DAND), 800)
+    log.ended = True
+    brown, black = log.result(["brown", "black"])
+    assert brown.state is State.ACTIVE
+    assert [(o.target, o.done) for o in brown.objectives] == [("sunflower", False), ("dandelion", True)]
+    assert black.state is State.MISSING
+
+
+def test_half_visible_box_waits_for_the_next_page():
+    log = Log()
+    log.add(page("BrownBear:Sun-Dand", SUN, DAND, top=20), 140)
+    assert len(log.quests["BrownBear:Sun-Dand"]) == 1
+
+
+def test_menu_that_never_opened_is_unreadable_not_missing():
+    assert Log().result(["brown"])[0].state is State.UNREADABLE
+    log = Log()
+    log.add(page("BrownBear:Sun-Dand", SUN), 800)  # stopped before the end of the list
+    assert {q.giver: q.state for q in log.result(["brown", "black"])}["black"] is State.UNREADABLE
+
+
+def test_stops_scrolling_once_the_wanted_quests_are_complete_on_screen():
+    log = Log()
+    log.add(page("BrownBear:Sun-Dand", SUN), 800)
+    assert not log.found_all(["brown"])  # more objectives may follow below
+    log.add(page(SUN, DAND, "HoneyBee'sHoneyHunt", "Collect9.oo0HoneyTokens.|2.174/9.000"), 800)
+    assert log.found_all(["brown"]) and not log.found_all(["brown", "black"])
+
+
+def test_story_quests_without_the_bears_name_are_still_recognised():
+    assert giver_of("You Blue It") == "black" and giver_of("SunflowerStart") == "black"
+    assert giver_of("Y0u BlueIt") == "black"
+    assert giver_of("Honey Bee's Honey Hunt") != "black" and giver_of("Brown Bear: Sun-Dand") == "brown"

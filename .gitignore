@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+/data/
+/runs/
+*.pt
+!/models/best.pt
+settings.json

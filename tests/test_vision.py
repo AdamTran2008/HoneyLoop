@@ -1,0 +1,48 @@
+"""Built on crops of the live game."""
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from honeyloop import vision
+
+REAL = cv2.imread(str(Path(__file__).parent / "pollen_bar.png"))  # cropped from the live game
+
+
+def hud(percent=None, y=0):
+    """The real bar placed in an otherwise plain 1920 wide screen, optionally refilled."""
+    img = np.full((300, 1920, 3), 120, np.uint8)
+    bar = REAL.copy()
+    if percent is not None:
+        left = 960 + vision.BAR_X - 955
+        end = left + round(vision.BAR_W * percent / 100)
+        color = (0x37, 0x49, 0xC4) if percent > 80 else (0x6D, 0xC7, 0x69)
+        bar[25:54, left:left + vision.BAR_W] = 110
+        bar[25:54, left:end] = color
+    img[y:y + bar.shape[0], 955:955 + bar.shape[1]] = bar
+    return img
+
+
+def test_real_screenshot():
+    img = hud()
+    assert vision.ui_offset(img) == 22
+    assert vision.backpack(img, 22) == pytest.approx(21222 / 4105664 * 100, abs=1)
+
+
+@pytest.mark.parametrize("percent", [0, 1, 10, 50, 90, 95, 100])
+def test_backpack(percent):
+    img = hud(percent, y=8)
+    assert vision.backpack(img, vision.ui_offset(img)) == pytest.approx(percent, abs=0.5)
+
+
+def test_hidden_bar_is_unknown_not_empty():
+    for shade in (0, 110, 255):
+        img = np.full((300, 1920, 3), shade, np.uint8)
+        assert vision.ui_offset(img) is None
+        assert vision.backpack(img, vision.ui_offset(img)) is None
+
+
+def test_free_hives_from_spawn():
+    assert vision.free_hives(cv2.imread(str(Path(__file__).parent / "spawn_row.png"))) == [3, 5]
+    assert vision.free_hives(np.full((1009, 1920, 3), 120, np.uint8)) == []

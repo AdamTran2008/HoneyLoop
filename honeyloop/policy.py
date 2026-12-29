@@ -1,0 +1,81 @@
+"""Decide where to walk. Pure logic: no screen, no keyboard, so it is easy to test.
+
+Screen convention: +x is right, +y is down. 'w' walks up the screen.
+"""
+import math
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Detection:
+    name: str
+    conf: float
+    x: float  # box centre, pixels
+    y: float
+
+
+OCTANTS = [("d",), ("d", "s"), ("s",), ("a", "s"),
+           ("a",), ("a", "w"), ("w",), ("d", "w")]
+VECTOR = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
+
+
+def keys_for(dx, dy):
+    return OCTANTS[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]
+
+
+def direction(keys):
+    x = sum(VECTOR[k][0] for k in keys)
+    y = sum(VECTOR[k][1] for k in keys)
+    n = math.hypot(x, y) or 1.0
+    return x / n, y / n
+
+
+class Gatherer:
+    def __init__(self, cfg, priority):
+        self.cfg, self.priority = cfg, priority
+        self.pos = (0.0, 0.0)   # estimated offset from where we started, in studs
+        self.target = None
+        self.clock = 0.0
+        self.chasing = 0.0      # seconds spent walking to the current target
+        self.rest_until = 0.0   # ignore tokens until then
+
+    def moved(self, keys, dt, speed):
+        """speed is in studs per second and must include haste, or we drift out of the field."""
+        x, y = direction(keys)
+        self.pos = (self.pos[0] + x * dt * speed, self.pos[1] + y * dt * speed)
+        self.clock += dt
+        self.chasing += dt
+
+    def _leaves_leash(self, dx, dy):
+        x, y = self.pos
+        outward = x * dx + y * dy > 0
+        return outward and math.hypot(x, y) >= self.cfg["leash_studs"]
+
+    def step(self, detections, width, height):
+        """Return the keys to hold right now."""
+        px, py = width * self.cfg["player_x"], height * self.cfg["player_y"]
+        if self.target and self.chasing > self.cfg["give_up"]:
+            # Still not there: it is behind a wall, or not a token at all.
+            self.rest_until, self.target = self.clock + 1.5, None
+        best, best_score, same = None, 0.0, False
+        for d in detections if self.clock >= self.rest_until else ():
+            dx, dy = d.x - px, d.y - py
+            dist = math.hypot(dx, dy) / height
+            if dist < self.cfg["reach"] or self._leaves_leash(dx, dy):
+                continue
+            score = self.priority.get(d.name, 0.0) * d.conf / (dist + 0.15)
+            # Prefer the current target, so we don't dither between two equal tokens.
+            current = bool(self.target) and self.target.name == d.name and math.hypot(
+                d.x - self.target.x, d.y - self.target.y) < 0.08 * height
+            if current:
+                score *= 1.4
+            if score > best_score:
+                best, best_score, same = d, score, current
+        self.target = best
+        if not same:
+            self.chasing = 0.0
+        if best:
+            return keys_for(best.x - px, best.y - py)
+        if math.hypot(*self.pos) > self.cfg["leash_studs"] / 2:
+            return keys_for(-self.pos[0], -self.pos[1])
+        return ("w", "d", "s", "a")[int(self.clock / self.cfg["roam_step"]) % 4],

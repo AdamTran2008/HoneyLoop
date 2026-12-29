@@ -1,0 +1,151 @@
+"""Read the quest log as text. Works for any quest giver, at any stage of progress."""
+import difflib
+import json
+import re
+from pathlib import Path
+from dataclasses import dataclass
+
+from .quests import Objective, Quest, State
+from .travel import FIELD_BEES
+
+WIDTH = 310  # the text column of the quest menu, in pixels
+_NUM = r"[\doO][\doO.,\s]*"
+_PROGRESS = re.compile(rf"({_NUM})/\s*({_NUM})$")
+_PERCENT = re.compile(r"\(\s*([\doO.]+)\s*%\s*\)$")
+_DONE = re.compile(r"complete[!l1i.]*$", re.I)
+
+
+@dataclass(frozen=True)
+class Line:
+    text: str
+    top: int
+    bottom: int
+
+
+class Reader:
+    """OCR that runs on this computer; nothing is uploaded."""
+
+    def __init__(self):
+        from rapidocr_onnxruntime import RapidOCR
+        self.ocr = RapidOCR()
+
+    def __call__(self, image):
+        found, _ = self.ocr(image)
+        return sorted((Line(t, int(box[0][1]), int(box[2][1])) for box, t, _ in found or []),
+                      key=lambda l: l.top)
+
+
+def number(text):
+    return int(re.sub(r"\D", "", re.sub("[oO]", "0", text)) or 0)
+
+
+def blocks(lines):
+    """Join the one to three lines that share a box. Boxes are at least 25 px apart."""
+    out = []
+    for l in lines:
+        if out and l.top - out[-1].bottom < 8:
+            out[-1] = Line(f"{out[-1].text} {l.text}", out[-1].top, l.bottom)
+        else:
+            out.append(l)
+    return out
+
+
+def objective(text):
+    """An Objective, or None when the text doesn't end in progress (so it is a title)."""
+    done = _DONE.search(text)
+    progress = _PROGRESS.search(text)
+    if not done and not progress:
+        percent = _PERCENT.search(text)
+        if percent:
+            return Objective("other", text[:percent.start()].strip(), number(percent[1]) >= 100)
+        return None
+    finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
+    body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
+    m = re.search(r"pollen(?:fromthe(\w+))?$", body)
+    if not body.startswith("collect") or not m:
+        return Objective("other", text[:(done or progress).start()].strip(), finished)
+    place = m[1]
+    if place:
+        field = next((f for f in FIELD_BEES if place.startswith(f)), None)
+        return Objective("collect" if field else "other", field or place, finished)
+    color = next((c for c in ("red", "blue", "white") if body.endswith(c + "pollen")), "any")
+    return Objective("collect", color, finished)
+
+
+STORY = {giver: [re.sub(r"\W", "", t.lower()) for t in titles] for giver, titles in json.loads(
+    (Path(__file__).parent / "data" / "story_quests.json").read_text("utf-8")).items()
+    if giver != "source"}
+
+
+def giver_of(title):
+    """Repeatable quests start with the giver's name. Story quests don't, so those are looked up:
+    missing one would make us walk to a bear whose quest is already half done."""
+    plain = re.sub(r"\W", "", title.lower())
+    for giver, titles in STORY.items():
+        if difflib.get_close_matches(plain, titles, 1, 0.88):
+            return giver
+    m = re.match(r"\s*(\w+)\s*(?:bear|bee)\s*:", title, re.I)
+    return re.sub(r"(bear|bee)$", "", m[1].lower()) if m else "other"
+
+
+class Log:
+    """Collects pages while scrolling and turns them into quests."""
+
+    def __init__(self):
+        self.quests = {}   # title -> {objective key: Objective}
+        self.title = None
+        self.last_page = {}  # objective -> the quest it belonged to on the previous page
+        self.ended = False
+
+    def add(self, lines, height):
+        """Returns True if this page showed anything new."""
+        new, owners, titled = False, {}, False
+        for b in blocks(lines):
+            if b.top < 6 or b.bottom > height - 12:
+                continue  # may be cut off; the next page shows it whole
+            o = objective(b.text)
+            key = re.sub(r"\W|\d", "", (o.target if o else b.text).lower())
+            if len(key) < 3:
+                continue
+            if o is None:
+                if key in ("questmenu", "alwayspin"):
+                    continue
+                titled = True
+                self.title = next((t for t in self.quests if _same(t, b.text)), b.text)
+                new |= self.title not in self.quests
+                self.quests.setdefault(self.title, {})
+            else:
+                # Above the first title, an overlapping line keeps the quest it had before.
+                if not titled:
+                    self.title = self.last_page.get((o.action, key), self.title)
+                if self.title is None:
+                    continue
+                owners[o.action, key] = self.title
+                known = self.quests[self.title]
+                new |= (o.action, key) not in known
+                known[o.action, key] = o
+        self.last_page = owners
+        return new
+
+    def found_all(self, givers):
+        """Every giver's quest was read to its end (another title followed it), so stop early."""
+        past = {giver_of(t) for t, objs in self.quests.items() if objs and t != self.title}
+        return bool(givers) and set(givers) <= past
+
+    def result(self, givers):
+        out = []
+        for title, objectives in self.quests.items():
+            giver, objs = giver_of(title), tuple(objectives.values())
+            if giver not in givers:
+                continue
+            state = (State.UNREADABLE if not objs else
+                     State.COMPLETE if all(o.done for o in objs) else State.ACTIVE)
+            out.append(Quest(giver, state, title.split(":")[-1].strip(), objs))
+        seen = {q.giver for q in out}
+        blank = State.MISSING if self.ended and self.quests else State.UNREADABLE
+        return out + [Quest(g, blank) for g in givers if g not in seen]
+
+
+def _same(a, b):
+    a, b = (re.sub(r"\W", "", t.lower()) for t in (a, b))
+    return a == b

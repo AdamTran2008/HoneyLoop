@@ -1,0 +1,42 @@
+# Defaults. The app saves your own choices to settings.json, which wins over this file.
+
+# Order matters: a class's position is its ID in every label file.
+# Only append to this list once you have started labelling.
+classes = ["token"]
+
+[account]
+hive_slot = 3          # 1-6, counted from the ramp/cannon side
+bees = 10
+move_speed = 20.0      # from the in-game stats, without haste
+red_cannon = false     # leave off until the account can really use it
+
+[quests]
+givers = ["brown", "black"]   # brown, black, bucko, riley, polar
+check_minutes = 4
+
+[plan]                 # fields to farm in turn when no quest needs anything
+fields = [["Sunflower", 15], ["Dandelion", 15]]
+max_backpack = 95
+max_minutes_without_convert = 20   # only used if the backpack can't be read
+
+[priority]             # 0 = detect but never walk to it
+token = 1.0
+
+[detect]
+model = "models/best.pt"
+confidence = 0.45
+imgsz = 960
+
+[gather]
+player_x = 0.50        # where your character stands on screen (fraction of window)
+player_y = 0.55
+reach = 0.04           # closer than this counts as collected (fraction of height)
+leash_studs = 24.0     # max distance from where we entered the field
+give_up = 3.0          # seconds to chase one token before trying something else
+roam_step = 0.6        # seconds per side of the square when no token is visible
+
+[hive]
+color = "blue"         # red, blue or white
+share = 0.7
+min_rarity = "epic"
+bees = []              # e.g. ["Basic", "Bumble", "Bubble*"]   * = gifted

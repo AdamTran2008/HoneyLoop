@@ -1,0 +1,7 @@
+torch
+torchvision
+ultralytics
+rapidocr-onnxruntime
+mss
+PySide6-Essentials
+pytest

@@ -1,0 +1,104 @@
+import ctypes
+
+import pytest
+
+from honeyloop import keys
+from honeyloop.config import load, save
+from honeyloop.policy import Detection, Gatherer, keys_for
+from training import label, train
+
+W, H = 1000, 1000
+CFG = dict(player_x=0.5, player_y=0.5, reach=0.04, leash_studs=40, give_up=3.0, roam_step=0.5)
+PRI = {"token": 1.0, "token_link": 3.0, "sprinkler": 0.0}
+
+
+def tok(x, y, name="token", conf=0.9):
+    return Detection(name, conf, x, y)
+
+
+@pytest.mark.parametrize("dx,dy,want", [
+    (1, 0, {"d"}), (-1, 0, {"a"}), (0, -1, {"w"}), (0, 1, {"s"}),
+    (1, 1, {"d", "s"}), (-1, -1, {"a", "w"}), (-1, -0.01, {"a"}), (1, -1, {"d", "w"})])
+def test_directions(dx, dy, want):
+    assert set(keys_for(dx, dy)) == want
+
+
+def test_nearest_wins_and_priority_beats_distance():
+    g = Gatherer(CFG, PRI)
+    g.step([tok(700, 500), tok(100, 500)], W, H)
+    assert g.target.x == 700
+    g = Gatherer(CFG, PRI)
+    g.step([tok(700, 500), tok(250, 500, "token_link")], W, H)
+    assert g.target.name == "token_link"
+
+
+def test_ignores_zero_priority_and_collected():
+    g = Gatherer(CFG, PRI)
+    g.step([tok(700, 500, "sprinkler"), tok(510, 500)], W, H)
+    assert g.target is None
+
+
+def test_sticks_to_target():
+    g = Gatherer(CFG, PRI)
+    g.step([tok(700, 500)], W, H)
+    g.step([tok(705, 500), tok(310, 500)], W, H)
+    assert g.target.x == 705
+
+
+def test_leash_blocks_outward_and_allows_return():
+    g = Gatherer(CFG, PRI)
+    g.moved(("d",), 2.5, 20)
+    assert g.step([tok(800, 500)], W, H) == ("a",)
+    assert g.target is None
+    g.step([tok(200, 500)], W, H)
+    assert g.target.x == 200
+
+
+def test_haste_counts_towards_the_leash():
+    g = Gatherer(CFG, PRI)
+    g.moved(("d",), 1.3, 20)
+    g.step([tok(800, 500)], W, H)
+    assert g.target.x == 800
+    g.moved(("d",), 1.0, 32)  # x6 haste
+    assert g.step([tok(800, 500)], W, H) == ("a",)
+
+
+def test_gives_up_on_a_token_it_never_reaches():
+    g = Gatherer(CFG, PRI)
+    seen = []
+    for i in range(50):  # pushing against a wall: the token never comes closer
+        keys = g.step([tok(560, 500)], W, H)
+        seen.append(g.target is not None)
+        g.moved(keys, 0.1, 5)
+    assert seen[0] and False in seen and True in seen[seen.index(False):]
+
+
+def test_sendinput_struct_size():
+    assert ctypes.sizeof(keys.Input) == (40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
+
+
+def test_label_round_trip(tmp_path):
+    f = tmp_path / "a.txt"
+    label.write(f, [(2, 10, 20, 50, 80)], 200, 100)
+    assert label.read(f, 200, 100)[0] == pytest.approx((2, 10, 20, 50, 80), abs=1e-3)
+
+
+def test_split_never_shares_a_session(tmp_path):
+    for s in "abc":
+        (tmp_path / s).mkdir()
+        for i in range(4):
+            (tmp_path / s / f"{i}.jpg").touch()
+            (tmp_path / s / f"{i}.txt").touch()
+    (tmp_path / "a" / "unlabelled.jpg").touch()
+    tr, va = train.split(tmp_path)
+    assert len(tr) == 8 and len(va) == 4
+    assert not {p.parent for p in tr} & {p.parent for p in va}
+
+
+def test_settings_override_defaults(tmp_path):
+    f = tmp_path / "settings.json"
+    cfg = load(settings=None)
+    assert set(cfg["priority"]) == set(cfg["classes"])
+    cfg["account"]["bees"] = 27
+    save(cfg, settings=f)
+    assert load(settings=f)["account"]["bees"] == 27
