@@ -73,6 +73,7 @@ def test_starting_away_from_our_own_hive_checks_its_number():
     g.home = False
     e.cycle = lambda current: (_ for _ in ()).throw(StopIteration)
     with pytest.raises(StopIteration):
+        g.present = lambda: True
         e.run()
     assert e.account.hive_slot == 2
 

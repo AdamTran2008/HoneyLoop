@@ -1,5 +1,7 @@
 """Your stats, read from the game's own menus. Nothing is used until it was read twice."""
+import os
 import re
+from pathlib import Path
 
 # What the System menu calls it -> our name. Order matters: "Convert Rate At Hive" before
 # "Convert Rate", "Bee Movespeed" before "Movespeed".
@@ -10,6 +12,7 @@ NAMES = (("beemovespeed", "bee_speed"), ("movespeed", "move_speed"),
          ("redpollen", "red_pollen"), ("bluepollen", "blue_pollen"),
          ("criticalchance", "crit"), ("lootluck", "luck"), ("defense", "defense"),
          ("honeyfromtokens", "token_honey"), ("jumppower", "jump"))
+ROBLOX = Path(os.environ.get("LOCALAPPDATA", "")) / "Roblox" / "GlobalBasicSettings_13.xml"
 LIMITS = {"move_speed": (10, 80), "bees": (0, 50)}
 
 
@@ -30,6 +33,27 @@ def parse(texts):
                 break
     return {k: v for k, v in out.items()
             if LIMITS.get(k, (0, 1e9))[0] <= v <= LIMITS.get(k, (0, 1e9))[1]}
+
+
+def graphics(file=None):
+    """Roblox's graphics quality, 1-10, 0 for automatic, or None. Only read, never changed."""
+    try:
+        text = Path(file or ROBLOX).read_text("utf-8", "ignore")
+    except OSError:
+        return None
+    m = re.search(r'name="SavedQualityLevel">(\d+)<', text)
+    return int(m[1]) if m and int(m[1]) <= 10 else None
+
+
+def graphics_note(level):
+    if level is None:
+        return "Couldn't read it."
+    if level == 0:
+        return "Automatic, so it can change while running. Set it to Manual, 10, in Roblox's settings."
+    if level == 10:
+        return "Level 10 of 10, the level HoneyLoop was trained and tested on."
+    return (f"Level {level} of 10. HoneyLoop was trained and tested on 10, so it may miss tokens "
+            "here. Higher is safer if your computer can take it.")
 
 
 def countdown(text):

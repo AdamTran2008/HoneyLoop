@@ -66,6 +66,50 @@ def ui_offset(image):
     return p[1] - 14 if np.median(panel) > 150 else None
 
 
+def disconnected(image):
+    """Roblox's own "Disconnected" box, in the middle of the window."""
+    h, w = image.shape[:2]
+    return find(image[max(0, h // 2 - 170):h // 2 + 80, max(0, w // 2 - 210):w // 2 + 210],
+                "bm_disconnected", 40, misses=0.12) is not None
+
+
+# --- the hive, seen with "View Hive" --------------------------------------------------
+def hive_cell(i, shape):
+    """Middle of cell i (0 = bottom left, row by row). The view scales with the height."""
+    row, col = divmod(i, 5)
+    s = shape[0] / 1009
+    x = (762, 862, 960, 1060, 1160)[col] - 960
+    y = (893 if col % 2 else 940) - 94.4 * row
+    return round(shape[1] / 2 + x * s), round(y * s)
+
+
+def gifted(image, i):
+    """Does this cell have the bright walls of a gifted bee? None when it's too dark to be sure.
+    A bee with a yellow face also says True: better one bee too many protected than one too few."""
+    x, y = hive_cell(i, image.shape)
+    s = image.shape[0] / 1009
+    dx, dy = round(65 * s), round(50 * s)
+    part = image[max(0, y - dy):y + dy, x - dx:x + dx]
+    if part.shape[:2] != (2 * dy, 2 * dx):
+        return None
+    mask = np.zeros(part.shape[:2], np.uint8)
+    six = [(-52, 0), (-27, -40), (27, -40), (52, 0), (27, 40), (-27, 40)]
+    cv2.fillPoly(mask, [np.array([[dx + a * s, dy + b * s] for a, b in six]).round().astype(int)], 1)
+    b, g, r = part.reshape(-1, 3).T
+    inside = mask.ravel() > 0
+    if np.percentile(r[~inside], 80) < 215:  # the golden frame, as bright as by day?
+        return None
+    return bool(((r > 235) & (g > 225) & (b < 60))[inside].mean() > 0.02)
+
+
+def royal_jelly(image):
+    """Where the Royal Jelly is on the "Use Item" page of a bee: the middle of its icon."""
+    h, w = image.shape[:2]
+    x1, y1 = w // 2 - 155, int(h * .4) + 60
+    p = find(image[y1:y1 + 170, x1:x1 + 310], "royal_jelly", 45, misses=0.08)
+    return p and (x1 + p[0] + 16, y1 + p[1] + 14)
+
+
 def empty_prompt(area):
     """The "To Make Honey, Collect Pollen" banner: we are at our hive with an empty bag.
 
@@ -269,6 +313,15 @@ def night(image):
     b, g, r = low[..., 0], low[..., 1], low[..., 2]
     grass = g[(g > 1.5 * r) & (g > 1.4 * b) & (g > 30)]
     return bool(np.median(grass) < 85) if grass.size > 0.05 * g.size else None
+
+
+def night_at_spawn(image):
+    """The same, looking at the hives, where snow or wood can hide the grass. On our recordings
+    the ground is 108-127 at night and 147-241 by day. None when we aren't looking at them."""
+    if facing_hives(image) < 0.15:
+        return None
+    h = image.shape[0]
+    return bool(np.median(image[h // 2:int(h * .8)].max(axis=2)) < 137)
 
 
 def hotbar_slot(image, slot):

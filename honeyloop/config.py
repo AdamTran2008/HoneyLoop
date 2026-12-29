@@ -9,7 +9,7 @@ SETTINGS = ROOT / "settings.json"
 SETUPS = ROOT / "setups"
 # Everything the app can change. Each choice is saved the moment it is made.
 SECTIONS = ("account", "auto", "quests", "jobs", "sprinkler", "planters", "hotbar", "plan", "hive",
-            "discord")
+            "discord", "server", "mode")
 
 
 def _merge(cfg, saved):

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
                                QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import config, discord, hive, keys
+from . import config, discord, hive, keys, remote, server, stats
 from .jobs import JOBS, PLANTERS, Board
 from .quests import GIVERS, State
 from .travel import FIELD_BEES, key_of
@@ -46,6 +46,8 @@ class Bridge(QObject):
     ended = Signal(str)
     claimed = Signal(int)
     discord = Signal(bool, str)
+    command = Signal(str)
+    hived = Signal(list)
 
 
 class Window(QMainWindow):
@@ -59,6 +61,10 @@ class Window(QMainWindow):
         self.bridge = Bridge()
         self.discord = discord.Discord(self.cfg, self.bridge.discord.emit)
         self.bridge.discord.connect(self.discord_changed)
+        self.bridge.command.connect(self.command)
+        self.bridge.hived.connect(self.show_hive)
+        self.remote = remote.Remote(lambda: self.discord.link, lambda: self.discord.token,
+                                    self.bridge.command.emit, self.bridge.discord.emit)
         self.bridge.log.connect(self.add_log)
         self.bridge.status.connect(self.set_status)
         self.bridge.stats.connect(self.show_stats)
@@ -438,9 +444,16 @@ class Window(QMainWindow):
         self.bees.setPlaceholderText("Basic, Bumble, Bubble*, Rad      (* = gifted)")
         self.bees.textChanged.connect(lambda t: change("bees", [b.strip() for b in t.split(",") if b.strip()]))
         self.advice = label("", wrap=True)
-        page.section("hive", "Hive colour", "A planner for now: it tells you which bee to reroll next. "
-                     "HoneyLoop doesn't use your Royal Jelly yet, because that can't be undone. "
-                     "Gifted, mythic and event bees are never suggested.", card(
+        page.section("hive", "Hive colour", "Replaces bees that don't fit your colour, the weakest "
+                     "first. Gifted, mythic and event bees are never replaced, and neither is a bee "
+                     "it can't read.", card(
+            setting("Use my Royal Jelly", "Can't be undone. Off, it only tells you which bee to "
+                    "replace next.", Toggle(h["hatch"], lambda v: change("hatch", v), "Use my Royal Jelly")),
+            setting("At most this many at a time", "Then it goes back to gathering.", Stepper(
+                h["jelly"], 1, 50, name="Jelly at a time", changed=lambda v: change("jelly", int(v)))),
+            setting("Look at the hive every", "Reading all bees takes a minute or two.", Stepper(
+                h["every_minutes"], 10, 600, 10, " min", name="Hatch every",
+                changed=lambda v: change("every_minutes", int(v))))), card(
             setting("Build a hive that is", "", combo(["blue", "red", "white"], h["color"],
                                                       lambda v: change("color", v))),
             setting("Until this much matches", "", Stepper(
@@ -448,9 +461,13 @@ class Window(QMainWindow):
                 changed=lambda v: change("share", v / 100))),
             setting("Lowest rarity to accept", "", combo(["rare", "epic", "legendary"], h["min_rarity"],
                                                          lambda v: change("min_rarity", v)))),
-            card(label("Your bees, in hive order", "name"), self.bees, self.advice))
+            card(label("Your bees, in hive order", "name"),
+                 label("Filled in by itself when it reads your hive.", "muted"), self.bees, self.advice))
         self.advise()
         return page
+
+    def show_hive(self, bees):
+        self.bees.setText(", ".join(b.name + "*" * b.gifted for b in bees))
 
     def advise(self):
         h = self.cfg["hive"]
@@ -497,7 +514,9 @@ class Window(QMainWindow):
                 changed=lambda v: self.set("auto", "check_minutes", int(v)))),
             setting("I can use the red cannon", "Leave this off on newer accounts: every field is then "
                     "reached on foot.", Toggle(a["red_cannon"], lambda v: self.set("account", "red_cannon", v),
-                                               "Red cannon"))))
+                                               "Red cannon")),
+            self.graphics_line()))
+        self.server_section(page)
         self.setup_list = page.section(
             "save", "Setups", "Every choice is remembered on its own. Save a setup to switch between "
             "whole sets of choices, for example one for quests and one for the night.")
@@ -511,6 +530,50 @@ class Window(QMainWindow):
                   "against a game's rules, so use it at your own risk.", "muted", wrap=True)))
         return page
 
+    def graphics_line(self):
+        level = stats.graphics()
+        self.graphics = label({None: "?", 0: "Auto"}.get(level, str(level)), "name")
+        return setting("Graphics quality", stats.graphics_note(level), self.graphics)
+
+    def server_section(self, page):
+        s, m = self.cfg["server"], self.cfg["mode"]
+        kinds = {"farm": "Farm", "vichop": "Vic hop", "mondohop": "Mondo hop", "alt": "Alt account"}
+        self.private = QLineEdit(s["private"])
+        self.private.setEchoMode(QLineEdit.Password)
+        self.private.setPlaceholderText("Private server link (optional)")
+        self.private.setAccessibleName("Private server link")
+        self.private.textChanged.connect(self.set_private)
+        self.private_note = label("", "muted", wrap=True)
+        page.section("repeat", "Server and mode", "What to do after a disconnect, and what this "
+                     "account is for.", card(
+            setting("Reconnect by itself", "Joins again after a disconnect, a crash or a game update, "
+                    "claims a hive and goes on.", Toggle(s["reconnect"], lambda v: self.set(
+                        "server", "reconnect", v), "Reconnect by itself")),
+            self.private, self.private_note), card(
+            setting("Mode", "Vic hop looks for a Vicious Bee in public servers where it is night. "
+                    "Mondo hop does the same for Mondo Chick at the start of the hour. In between "
+                    "it farms.", combo(list(kinds.values()), kinds.get(m["kind"], "Farm"),
+                                       lambda v: self.set("mode", "kind", next(
+                                           k for k, t in kinds.items() if t == v)))),
+            setting("Servers per hunt", "", Stepper(m["servers"], 1, 200, 5, name="Servers per hunt",
+                                                    changed=lambda v: self.set("mode", "servers", int(v))))), card(
+            setting("Tell my alts where I am", "For your main account. Posts the field to your Discord "
+                    "channel.", Toggle(m["announce"], lambda v: self.set("mode", "announce", v),
+                                       "Tell my alts where I am")),
+            setting("Alt: field to start in", "An alt follows the main account's field and does no "
+                    "quests. It needs the same Discord channel and a bot, and its own computer.",
+                    combo(FIELDS, NAMES.get(key_of(m["fallback"]), "Clover"),
+                          lambda v: self.set("mode", "fallback", v)))))
+        self.set_private(s["private"])
+
+    def set_private(self, text):
+        text = text.strip()
+        if text != self.cfg["server"]["private"]:
+            self.set("server", "private", text)
+        known = server.link(text) != server.link()
+        self.private_note.setText("" if not text else "It joins this server, and a public one if that fails."
+                                  if known else "This doesn't look like a private server link.")
+
     # --- discord ----------------------------------------------------------------------
     def discord_section(self, page):
         d = self.cfg["discord"]
@@ -519,6 +582,11 @@ class Window(QMainWindow):
         self.webhook.setPlaceholderText("Paste the webhook link here")
         self.webhook.setAccessibleName("Discord webhook link")
         self.webhook.returnPressed.connect(self.connect_discord)
+        self.token = QLineEdit()
+        self.token.setEchoMode(QLineEdit.Password)
+        self.token.setPlaceholderText("Paste the bot token here")
+        self.token.setAccessibleName("Discord bot token")
+        self.token_b = button("Use this bot", self.use_bot, "small")
         self.connect_b = button("Connect", self.connect_discord, "small")
         self.disconnect_b = button("Disconnect", self.disconnect_discord, "danger")
         self.discord_note = label("", "muted", wrap=True)
@@ -529,6 +597,11 @@ class Window(QMainWindow):
                      "Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Keep the link to "
                      "yourself, because anyone who has it can post in that channel.", card(
             row(self.webhook, self.connect_b, self.disconnect_b, stretch=0), self.discord_note), card(
+            label("Control it from Discord", "name"),
+            label("Needs a bot of your own; the README on GitHub shows how to make one. Only you, its "
+                  "owner, can give commands, such as !status, !stop and !picture. Keep the token to "
+                  "yourself: it works like a password.", "muted", wrap=True),
+            row(self.token, self.token_b, stretch=0)), card(
             setting("Send a report every", "What it did and what is left. 0 means never.", Stepper(
                 d["report_minutes"], 0, 600, 10, " min", name="Discord report every",
                 changed=lambda v: self.set("discord", "report_minutes", int(v)))),
@@ -552,6 +625,36 @@ class Window(QMainWindow):
         else:
             self.show_discord("That isn't a webhook link. It starts with https://discord.com/api/webhooks/")
 
+    def use_bot(self):
+        if not self.discord.link:
+            return self.show_discord("Connect the webhook first, so the bot knows which channel to use.")
+        if not self.discord.use_bot(self.token.text()):
+            return self.show_discord("That isn't a bot token.")
+        self.token.clear()
+        self.show_discord("Connecting the bot…")
+
+    def command(self, what):
+        """Something the owner typed in Discord."""
+        self.add_log(f"From Discord: {what}")
+        on, say = self.running(), lambda t, x="", p=False: self.discord.say("info", t, x, picture=p)
+        if what == "help":
+            say("Commands", remote.HELP)
+        elif what == "status":
+            self.report() if on else say(*self.state)
+        elif what == "picture":
+            say("Now", self.state[0], True)
+        elif what == "start":
+            say("Already running") if on else self.start()
+            if not on and not self.running():
+                say(*self.state)
+        elif not on:
+            say("It isn't running")
+        elif what == "stop":
+            self.stop()
+        elif (what == "pause") != self.game.paused.is_set():
+            self.pause()
+            say("Paused" if what == "pause" else "Going on")
+
     def disconnect_discord(self):
         self.discord.disconnect()
         self.show_discord()
@@ -559,7 +662,7 @@ class Window(QMainWindow):
     def discord_changed(self, ok, text):
         if ok:
             self.webhook.clear()
-        self.show_discord(None if ok else text)
+        self.show_discord(text)
         self.add_log(text)
 
     def report(self):
@@ -659,11 +762,11 @@ class Window(QMainWindow):
             return
         from .bot import load_detector
         from .engine import Engine
-        from .game import Game, Stop
-        try:
-            self.game = Game(self.cfg["account"]["move_speed"])
-        except Stop as e:
-            return self.set_status(str(e), "Open Bee Swarm Simulator, then press Start again.")
+        from .game import Game
+        self.game = Game(self.cfg["account"]["move_speed"])
+        level = stats.graphics()
+        if level != 10:
+            self.add_log(f"Graphics quality: {stats.graphics_note(level)}")
         self.game.focus()
         cfg, game, b = self.cfg, self.game, self.bridge
 
@@ -674,7 +777,8 @@ class Window(QMainWindow):
                 self.engine = Engine(game, cfg, load_detector(cfg), log=b.log.emit,
                                      status=b.status.emit, claimed=b.claimed.emit,
                                      stats=lambda v: b.stats.emit(dict(v)), board=self.board,
-                                     notify=lambda *a: self.discord.say(*a, picture=True))
+                                     notify=lambda *a: self.discord.say(*a, picture=a[0] != "field"),
+                                     leader=self.remote.leader, hived=b.hived.emit)
                 self.engine.run()
             except Exception as e:  # shown to the user; keys are released in Engine.run
                 message = str(e) or type(e).__name__
@@ -782,6 +886,7 @@ def make_app():
 def main():
     app = make_app()
     w = Window()
+    w.remote.start()
     w.show()
     sys.exit(app.exec())
 

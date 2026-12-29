@@ -5,12 +5,13 @@ Respawning throws away pollen, so it is only allowed when we are lost or carryin
 import time
 from dataclasses import replace
 
-from . import travel
-from .jobs import JOBS, Board
+from . import hive, travel
+from .jobs import HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer
 from .quests import GiverPolicy, State, field_work, next_field
+from .server import Lost, others
 from .stats import Watch
-from .travel import Account, RouteError, key_of
+from .travel import FIELD_BEES, Account, RouteError, key_of
 
 
 class Engine:
@@ -22,13 +23,17 @@ class Engine:
 
     def __init__(self, game, cfg, detector=None, log=print, status=lambda *_: None,
                  clock=time.perf_counter, claimed=lambda slot: None, stats=lambda values: None,
-                 board=None, notify=lambda kind, title, text='': None):
+                 board=None, notify=lambda kind, title, text='': None, leader=lambda: None,
+                 hived=lambda bees: None):
         self.game, self.cfg, self.detector = game, cfg, detector
         self.log, self.status, self.clock, self.claimed = log, status, clock, claimed
         a = cfg["account"]
         self.account = Account(a["bees"], a["hive_slot"], a["move_speed"], a["red_cannon"])
         self.watch = Watch(move_speed=a["move_speed"], bees=a["bees"])
         self.tell, self.shown, self.notify = stats, {}, notify
+        self.leader, self.hived = leader, hived  # an alt's field, and what the hive holds
+        self.bees_list, self.hive_at, self.hatching = None, None, True
+        self.hop_at, self.hop_seen = float("-inf"), set()
         self.done = {}  # job -> how often, for the reports
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
@@ -420,6 +425,8 @@ class Engine:
                     if dark is not None:
                         self.dark = min(self.dark + 1, 5) if dark else max(self.dark - 1, 0)
                     self.tell({"haste": game.haste(), "backpack": bag, "night": self.dark >= 3})
+                    if self.cfg["mode"]["kind"] == "alt" and self.alt_field() != field:
+                        return "time"  # the main account moved
                     if gathered and (due := self.board.due(self.account, self.quests, self.dark >= 3,
                                                            interrupting=True)):
                         self.log(f"Going home early for: {due[0].job.label}")
@@ -459,8 +466,57 @@ class Engine:
 
     def convert(self):
         self.make_honey()
+        self.hatch()
         if self.slot_doubt:  # the bag is empty now, so checking loses nothing
             self.check_slot()
+
+    # --- hive colour ------------------------------------------------------------------
+    def read_hive(self):
+        self.status("Reading your hive", "")
+        self.hive_at = self.clock()
+        bees = self.game.read_hive(self.account.bees)
+        if bees is None:
+            self.log("Couldn't open the hive view, so the bees weren't read")
+            return False
+        self.bees_list = bees
+        self.hived(list(bees))
+        unread = sum(b.name == "?" for b in bees)
+        self.log(f"Read {len(bees) - unread} of {len(bees)} bees"
+                 + (f"; the other {unread} won't be touched" if unread else ""))
+        return True
+
+    def hatch(self):
+        """Use Royal Jelly on the bee that fits the chosen colour least. This can't be undone, so
+        whatever isn't exactly as expected ends it for this session."""
+        h = self.cfg["hive"]
+        if not h["hatch"] or not self.hatching or not self.game.at_hive():
+            return
+        if self.hive_at is not None and self.clock() - self.hive_at < h["every_minutes"] * 60:
+            return
+        if not self.read_hive():
+            return
+        goal = hive.Goal(h["color"], h["share"], h["min_rarity"])
+        for used in range(h["jelly"]):
+            i = hive.next_slot(self.bees_list, goal, 1)
+            if i is None:
+                self.log("The hive has the colour you chose, or no bee is safe to replace")
+                self.hatching = False
+                return
+            old = self.bees_list[i]
+            self.status("Hatching", f"{old.name} Bee")
+            new = self.game.reroll(i, old)
+            if isinstance(new, str) or new.name == "?":
+                self.hatching = False
+                why = new if isinstance(new, str) else "couldn't read the new bee"
+                self.log(f"Hatching stopped for this session: {why}")
+                self.notify("trouble", "Hatching stopped", why)
+                return
+            self.bees_list[i] = new
+            self.hived(list(self.bees_list))
+            self.done["Royal Jelly"] = self.done.get("Royal Jelly", 0) + 1
+            self.log(f"{old.name} became {'gifted ' if new.gifted else ''}{new.name}")
+            if new.gifted or hive.protected(new):
+                self.notify("jobs", f"New bee: {'gifted ' if new.gifted else ''}{new.name}", f"was {old.name}")
 
     def make_honey(self):
         self.status("Converting", "")
@@ -479,18 +535,25 @@ class Engine:
         self.use_stats()
         if self.stats_due():
             self.measure()
-        if current is None or self.quests_due():
+        alt = self.cfg["mode"]["kind"] == "alt"
+        if alt:
+            self.quests = []
+        elif current is None or self.quests_due():
             self.read_quests()
             if field_work(self.quests, self.account, self.blocked)[current]:
                 pass  # still useful here: finish this field before visiting anyone
             else:
                 current = None
-        if current is None:
+        if current is None and not alt:
             self.visit_givers()
         self.do_jobs()
         name, minutes = self.default_field()
         field = next_field(self.quests, self.account, current, name, self.blocked,
                            self.cfg["quests"]["givers"])
+        if alt:
+            field = self.alt_field()
+        elif self.cfg["mode"]["announce"]:
+            self.notify("field", f"Field: {field}")
         self.status("Travelling", field)
         reason = "not_a_field"
         try:
@@ -517,15 +580,92 @@ class Engine:
             self.field_time = 0.0
         return field if reason in ("full", "interrupt") else None
 
+    # --- alt accounts and other servers -----------------------------------------------
+    def alt_field(self):
+        """Where the main account is, or our own field if it is silent or too hard to reach."""
+        for f in (self.leader(), self.cfg["mode"]["fallback"]):
+            if f and key_of(f) in FIELD_BEES and travel.reachable(key_of(f), self.account) \
+                    and key_of(f) not in self.blocked:
+                return key_of(f)
+        return "sunflower"
+
+    def hop(self, job):
+        """Look for a boss in other public servers. Afterwards we farm where we end up."""
+        seen, limit = self.hop_seen, self.cfg["mode"]["servers"]
+        self.log(f"Looking for {job.label} in up to {limit} servers")
+        servers = []
+        for n in range(limit):
+            if job.first_minutes and self.board.now() % HOUR > job.first_minutes * MIN:
+                break
+            servers = servers or others(seen)  # asking each time is too often for Roblox
+            # Without the list (Roblox limits how often it may be asked) any public server will do.
+            instance = servers.pop() if servers else None
+            seen.add(instance)
+            self.status("Changing server", f"{n + 1} of {limit}")
+            self.sprinkled = None
+            if not self.game.rejoin(instance=instance, log=self.log):
+                raise Lost("Couldn't join another server")
+            if job.night and self.game.night_at_spawn() is not True:
+                continue
+            self.start_at_hive()
+            self.log(f"Server {n + 1}: " + ("it's night here" if job.night else "searching"))
+            stops = tuple(s for s in job.stops if travel.reachable(s[1], self.account))
+            self.do(Task(job, stops))
+        self.hop_at = self.clock()
+        if len(seen) > 300:
+            seen.clear()
+        self.start_at_hive()
+
+    def hop_due(self):
+        """The boss to go hopping for now, or None. Half an hour of farming in between."""
+        job = JOBS.get(HOPS.get(self.cfg["mode"]["kind"]))
+        if job is None or self.account.bees < job.bees or self.clock() - self.hop_at < 30 * MIN:
+            return None
+        if job.first_minutes and self.board.now() % HOUR > (job.first_minutes - 4) * MIN:
+            return None
+        return job
+
+    def recover(self, why):
+        """After a disconnect: join again. Nothing in the old server counts any more."""
+        server = self.cfg["server"]
+        self.game.release()
+        if not server["reconnect"]:
+            raise RuntimeError(f"{why}. Reconnecting is switched off.")
+        self.log(f"{why}, joining again")
+        self.notify("trouble", why, "Joining again")
+        self.status("Reconnecting", why)
+        start = self.clock()
+        if not self.game.rejoin(server["private"], log=self.log):
+            raise RuntimeError(f"{why}, and joining again didn't work")
+        self.sprinkled, self.dark, self.slot_doubt = None, 0, False
+        self.log(f"Back in the game after {self.clock() - start:.0f} seconds")
+        self.notify("trouble", "Back in the game")
+
     def run(self):
+        started, quick = False, 0
         try:
-            certain = self.start_at_hive()
-            self.convert()
-            self.measure(everything=True)
-            if not certain:
-                self.check_slot()
-            current = None
+            if not self.game.present():
+                self.recover("Bee Swarm isn't open")
             while True:
-                current = self.cycle(current)
+                began = self.clock()
+                try:
+                    certain = self.start_at_hive()
+                    self.convert()
+                    if not started:
+                        self.measure(everything=True)
+                        started = True
+                    if not certain:
+                        self.check_slot()
+                    current = None
+                    while True:
+                        if job := self.hop_due():
+                            self.hop(job)
+                        current = self.cycle(current)
+                except Lost as e:
+                    # Kicked again and again, for example because the account plays elsewhere.
+                    quick = quick + 1 if self.clock() - began < 180 else 0
+                    if quick >= 5:
+                        raise RuntimeError(f"{e} five times in a row, so I stopped trying")
+                    self.recover(str(e))
         finally:
             self.game.release()

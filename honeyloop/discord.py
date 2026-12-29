@@ -12,11 +12,12 @@ import urllib.error
 import urllib.request
 import uuid
 
-from . import config
+from . import config, remote
 
 FILE = config.ROOT / "discord.json"
 LINK = re.compile(r"https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/(\d+)/([\w-]+)/?")
-COLORS = {"info": 0xF5B82E, "jobs": 0x4C8DFF, "quests": 0x3FBF7F, "trouble": 0xE5484D}
+COLORS = {"info": 0xF5B82E, "jobs": 0x4C8DFF, "quests": 0x3FBF7F, "trouble": 0xE5484D,
+          "field": 0x8A8F9C}
 
 
 class Gone(Exception):
@@ -74,7 +75,7 @@ def take_picture():
     """The game as JPEG. None unless Roblox is in front: another window may be private."""
     import cv2
 
-    from . import window
+    from . import vision, window
     hwnd = window.find()
     if not window.focused(hwnd):
         return None
@@ -83,8 +84,8 @@ def take_picture():
         image = grabber.grab(hwnd)
     finally:
         grabber.sct.close()
-    if image is None or not window.focused(hwnd):
-        return None
+    if image is None or not window.focused(hwnd) or vision.ui_offset(image) is None:
+        return None  # not in the game: Roblox's home page shows your friends' names
     if image.shape[1] > 1280:
         image = cv2.resize(image, (1280, image.shape[0] * 1280 // image.shape[1]),
                            interpolation=cv2.INTER_AREA)
@@ -100,7 +101,8 @@ class Discord:
         """`changed` hears about the connection. It is called from the sending thread."""
         self.cfg, self.changed, self.file = cfg, changed, file or FILE
         self.send, self.picture, self.sleep = send or post, picture or take_picture, sleep
-        self.link = clean(str(config._read(self.file).get("webhook", "")))
+        saved = config._read(self.file)
+        self.link, self.token = clean(str(saved.get("webhook", ""))), str(saved.get("token", "")) or None
         self.waiting = queue.Queue(maxsize=50)
         self.thread = None
 
@@ -114,8 +116,20 @@ class Discord:
         return True
 
     def disconnect(self):
-        self.link = None
+        self.link = self.token = None
         self.file.unlink(missing_ok=True)
+
+    def use_bot(self, token):
+        """Remember the bot that commands come through. False if this isn't a bot token."""
+        token = token.strip()
+        if not remote.TOKEN.fullmatch(token):
+            return False
+        self.token = token
+        self._save(self.link)
+        return True
+
+    def _save(self, link):
+        config._write(self.file, {k: v for k, v in (("webhook", link), ("token", self.token)) if v})
 
     def say(self, kind, title, text="", picture=False):
         """kind: info, jobs, quests or trouble. All but info can be switched off."""
@@ -167,7 +181,7 @@ class Discord:
         except ValueError as e:
             return self.changed(False, str(e))
         if connecting:
-            config._write(self.file, {"webhook": link})
+            self._save(link)
             self.link = link
             self.changed(True, "Connected to Discord")
 

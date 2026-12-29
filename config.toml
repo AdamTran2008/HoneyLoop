@@ -38,6 +38,16 @@ slots = []             # e.g. [{slot = 5, kind = "Candy", fields = ["Clover", "D
 [hotbar]               # items to use while gathering
 uses = []              # e.g. [{slot = 3, minutes = 10}]
 
+[server]
+reconnect = true       # join again after a disconnect or crash
+private = ""           # link of your private server; empty = any public server
+
+[mode]
+kind = "farm"          # farm, vichop, mondohop (look for the boss in other servers) or alt
+servers = 20           # hopping: how many servers before farming for a while
+announce = false       # tell your alts on Discord which field you are in
+fallback = "Clover"    # alt: field to use until the main account says something
+
 [discord]              # the webhook link itself is kept in discord.json, never here
 report_minutes = 60    # 0 = no regular report
 pictures = true        # add a picture of the game
@@ -70,4 +80,7 @@ roam_step = 0.6        # seconds per side of the square when no token is visible
 color = "blue"         # red, blue or white
 share = 0.7
 min_rarity = "epic"
+hatch = false          # really use Royal Jelly; can't be undone
+jelly = 5              # at most this many each time
+every_minutes = 60
 bees = []              # e.g. ["Basic", "Bumble", "Bubble*"]   * = gifted

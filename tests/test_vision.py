@@ -7,7 +7,8 @@ import pytest
 
 from honeyloop import vision
 
-REAL = cv2.imread(str(Path(__file__).parent / "pollen_bar.png"))  # cropped from the live game
+HERE = Path(__file__).parent
+REAL = cv2.imread(str(HERE / "pollen_bar.png"))  # cropped from the live game
 
 
 def hud(percent=None, y=0):
@@ -99,3 +100,30 @@ def test_boss_bar_near_and_far():
     for name, left in (("boss_bar", 0.71), ("boss_bar_far", 0.65)):
         assert abs(vision.boss_bar(cv2.imread(str(here / f"{name}.png")))[2] - left) < 0.03
     assert vision.boss_bar(hud(50)) is None
+
+
+def test_gifted_bees_are_never_taken_for_normal():
+    part = cv2.imread(str(HERE / "hive_view.jpg"))
+    image = np.zeros((1009, 1920, 3), np.uint8)
+    image[125:995, 685:1236] = part
+    gifted = {0, 2, 3, 4, 7, 9, 11, 12, 13, 14, 18, 20, 22, 25}  # looked up by hand
+    found = {i for i in range(41) if vision.gifted(image, i) is not False}  # unsure = protected
+    assert gifted <= found and found - gifted == {5, 36}  # in shadow, and a yellow face
+    assert vision.gifted((image * .6).astype(np.uint8), 0) is None  # too dark to be sure
+
+
+def test_royal_jelly_icon():
+    image = np.zeros((1009, 1920, 3), np.uint8)
+    image[240:665, 800:1120] = cv2.imread(str(HERE / "bee_window.png"))
+    x, y = vision.royal_jelly(image)
+    assert abs(x - 1033) < 6 and abs(y - 539) < 6  # not the Star Jelly beside it
+    image[520:566, 1010:1056] = 0
+    assert vision.royal_jelly(image) is None
+
+
+def test_disconnected_box():
+    image = np.full((1009, 1920, 3), 90, np.uint8)
+    assert not vision.disconnected(image)
+    t = vision.template("bm_disconnected")[0]
+    image[440:440 + t.shape[0], 910:910 + t.shape[1]] = t
+    assert vision.disconnected(image)

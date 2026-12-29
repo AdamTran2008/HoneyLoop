@@ -109,3 +109,18 @@ def test_wrong_discord_link_is_refused(window):
     window.webhook.setText("https://example.com/api/webhooks/1/abc")
     window.connect_discord()
     assert "isn't a webhook link" in window.discord_note.text() and window.discord.thread is None
+
+
+def test_commands_from_discord(window):
+    said = []
+    window.discord.say = lambda *a, **k: said.append(a)
+    window.command("stop")
+    window.command("status")
+    window.command("help")
+    assert [s[1] for s in said] == ["It isn't running", "Ready", "Commands"]
+
+
+def test_hive_is_filled_in(window):
+    from honeyloop.hive import Bee
+    window.show_hive([Bee("Rad"), Bee("Shy", True)])
+    assert window.cfg["hive"]["bees"] == ["Rad", "Shy*"] and "Rad" in window.advice.text()

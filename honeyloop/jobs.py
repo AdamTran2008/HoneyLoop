@@ -71,6 +71,7 @@ JOBS = {j.key: j for j in (
     Job("mm_winter", "Winter Memory Match", "memory", 4 * HOUR, "memory", (("gtc", "wintermm"),), 15,
         note="Only during Beesmas. Costs 100 snowflakes."),
 )}
+HOPS = {"vichop": "vicious", "mondohop": "mondo"}
 MONSTERS = {k for k, j in JOBS.items() if j.kind == "kill"}
 # How a quest names them -> job
 MOBS = {"ladybug": "ladybug", "rhino": "rhino", "spider": "spider", "mantis": "mantis",

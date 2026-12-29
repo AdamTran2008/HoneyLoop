@@ -53,6 +53,18 @@ def focused(hwnd):
     return hwnd is not None and user32.GetForegroundWindow() == hwnd
 
 
+def show(hwnd):
+    """Bring it back if it is minimised, and to the front."""
+    if user32.IsIconic(w.HWND(hwnd)):
+        user32.ShowWindow(w.HWND(hwnd), 9)
+    user32.SetForegroundWindow(hwnd)
+
+
+def close(hwnd):
+    if hwnd:
+        user32.PostMessageW(w.HWND(hwnd), 0x0010, 0, 0)  # the same as clicking the X
+
+
 class Grabber:
     def __init__(self):
         self.sct = mss.mss()

@@ -6,7 +6,7 @@ import time
 import cv2
 import numpy as np
 
-from . import keys, questlog, stats, vision, window
+from . import hive, keys, questlog, server, stats, vision, window
 from .memory import Memory
 
 
@@ -20,15 +20,26 @@ class Game:
         self._digits = None
         self.ctl, self.grabber = keys.Controller(), window.Grabber()
         self.hwnd = window.find()
-        if not self.hwnd:
-            raise Stop("Roblox isn't open")
         self.stopped, self.paused = threading.Event(), threading.Event()
         self.offset = self.tried = None
         self._news, self._news_text, self._news_at = None, "", 0.0
+        self._looked = self._seen_ui = time.perf_counter()
 
     def focus(self):
-        window.user32.SetForegroundWindow(self.hwnd)
-        time.sleep(0.3)
+        if self.hwnd:
+            window.show(self.hwnd)
+            time.sleep(0.3)
+
+    def present(self):
+        """Are we in Bee Swarm now, and not only in Roblox?"""
+        for _ in range(6):
+            image = self.grabber.grab(self.hwnd) if self.hwnd else None
+            if image is None or vision.disconnected(image):
+                return False
+            if vision.ui_offset(image) is not None:
+                return True
+            time.sleep(0.5)
+        return False
 
     # --- safety: called before every action -------------------------------------------
     def check(self):
@@ -42,6 +53,8 @@ class Game:
             self.check()  # stop requested, or focus moved while paused?
             self.ctl.hold(keep)
         if not window.focused(self.hwnd):
+            if window.find() != self.hwnd:
+                raise server.Lost("Roblox closed")
             raise Stop("Roblox lost focus, so I stopped instead of typing into another app")
 
     def wait(self, seconds):
@@ -96,8 +109,33 @@ class Game:
         self.check()
         image = self.grabber.grab(self.hwnd)
         if image is None:
-            raise Stop("Roblox is minimised or closed")
+            if window.find() != self.hwnd:
+                raise server.Lost("Roblox closed")
+            raise Stop("Roblox is minimised")
+        now = time.perf_counter()
+        if now - self._looked > 3:
+            if now - self._looked > 15 or vision.ui_offset(image) is not None:
+                self._seen_ui = now  # (after a pause, start counting again)
+            self._looked = now
+            if vision.disconnected(image):
+                raise server.Lost("Disconnected")
+            if now - self._seen_ui > 40:
+                raise server.Lost("Not in the game any more")
         return image
+
+    def rejoin(self, private="", instance=None, log=print):
+        """Back into the game, or into another server. False if that didn't work."""
+        self.release()
+        hwnd = server.join(self.grabber, self.stopped, private, instance, log=log)
+        if self.stopped.is_set():
+            raise Stop("Stopped")
+        if not hwnd:
+            return False
+        self.hwnd, self.offset, self._digits = hwnd, None, None
+        window.show(hwnd)
+        self._looked = self._seen_ui = time.perf_counter()
+        self.wait(3)
+        return True
 
     def offset_y(self, image):
         if self.offset is None:
@@ -280,6 +318,117 @@ class Game:
             self.menu("bees", False)
         return out
 
+    # --- the hive ---------------------------------------------------------------------
+    def view_hive(self, on):
+        """The game's own "View Hive", which shows every cell straight from the front."""
+        for _ in range(4):
+            image = self.frame()
+            y, mid = self.offset_y(image), image.shape[1] // 2
+            found, _ = self.reader.ocr(image[y + 30:y + 100, mid + 180:mid + 410])
+            text = "".join(t for _, t, _ in found or []).lower().replace(" ", "")
+            if "hiveview" in text or "exithive" in text:
+                if on:
+                    return True
+            elif not on:
+                return True
+            elif "viewhive" not in text:
+                return False  # not standing at our hive
+            self.tap("r")
+            self.wait(1.2)
+        return False
+
+    def bee_window(self, i):
+        """Click cell i and return the picture of the window that opens."""
+        image = self.frame()
+        self.close_bee()
+        self.mouse(*vision.hive_cell(i, image.shape), click=True)
+        self.wait(0.4)
+        return self.frame()
+
+    def bee_spot(self, dx, dy):
+        h, w = self.frame().shape[:2]
+        return w // 2 + dx, int(h * .4) + dy
+
+    def close_bee(self):
+        """Only when a window is open: otherwise the click would open the bee behind it."""
+        for _ in range(3):
+            x, y = self.bee_spot(-145, -147)
+            b, g, r = self.frame()[y - 1:y + 2, x - 1:x + 2].reshape(-1, 3).mean(0)
+            if not (r > 180 and g < 110 and b < 110):
+                return
+            self.mouse(*self.bee_spot(-132, -135), click=True)
+            self.wait(0.3)
+
+    def normal_bees(self, count):
+        """For each cell: are we sure the bee is NOT gifted? The light changes for some seconds
+        after the view opens and can hide the glow, so every picture has to agree, up to and
+        including four in a row in which nothing moves."""
+        sure, still, before = [True] * count, 0, None
+        w = self.frame().shape[1]
+        for _ in range(40):
+            image = self.frame()
+            sure = [s and vision.gifted(image, i) is False for i, s in enumerate(sure)]
+            now = image[150:900, w // 2 - 260:w // 2 + 260].astype(np.int16)
+            still = still + 1 if before is not None and np.abs(now - before).mean() < 0.1 else 0
+            before = now
+            if still >= 4:
+                return sure
+            self.wait(0.4)
+        return [False] * count
+
+    def bee_text(self, image):
+        """The part of a bee's window with its name and rarity."""
+        h, w = image.shape[:2]
+        y = int(h * .4)
+        return image[y - 173:y + 27, w // 2 - 160:w // 2 + 160].copy()
+
+    def read_hive(self, count):
+        """Every bee, in hive order. A bee that can't be read has the name "?", which is never
+        rerolled. None if the hive couldn't be opened."""
+        self.menu("eggs", False)
+        if not self.view_hive(True):
+            return None
+        try:
+            self.close_bee()
+            normal = self.normal_bees(count)
+            pages = [self.reader.later(self.bee_text(self.bee_window(i))) for i in range(count)]
+            self.close_bee()
+            return [hive.parse([l.text for l in p.result()], not sure)
+                    for p, sure in zip(pages, normal)]
+        finally:
+            self.view_hive(False)
+
+    def reroll(self, i, expected):
+        """Use one Royal Jelly on cell i, if the bee there is still `expected` (a hive.Bee that
+        isn't gifted). Returns the new bee, or a text saying why nothing was done."""
+        if not self.view_hive(True):
+            return "couldn't open the hive view"
+        try:
+            self.close_bee()
+            if not self.normal_bees(i + 1)[i]:
+                return "it may be gifted, or it's too dark to tell"
+            now = hive.parse([l.text for l in self.reader(self.bee_text(self.bee_window(i)))], False)
+            if now != expected or hive.protected(now):
+                return f"expected {expected.name} but saw {now.name}"
+            self.mouse(*self.bee_spot(76, 241), click=True)  # Use Item
+            self.wait(0.6)
+            spot = vision.royal_jelly(self.frame())
+            if spot is None:
+                return "didn't find a Royal Jelly"
+            self.mouse(*spot, click=True)
+            self.wait(0.8)
+            self.answer("Yes")
+            self.wait(3)
+            # The result covers the hive. Leaving the view and coming back closes it.
+            self.view_hive(False)
+            self.view_hive(True)
+            self.close_bee()
+            normal = self.normal_bees(i + 1)[i]
+            return hive.parse([l.text for l in self.reader(self.bee_text(self.bee_window(i)))], not normal)
+        finally:
+            self.close_bee()
+            self.view_hive(False)
+
     # --- fighting, dispensers, hotbar -------------------------------------------------
     def monsters(self, image):
         return vision.health_bars(image)
@@ -289,6 +438,10 @@ class Game:
 
     def night(self, image):
         return vision.night(image)
+
+    def night_at_spawn(self):
+        self.face_hives()
+        return vision.night_at_spawn(self.frame())
 
     def banner(self, image):
         """The text of the prompt at the top, such as "Use the Wealth Clock (22:41)"."""

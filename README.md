@@ -44,8 +44,36 @@ switch it on.
 In your own Discord server open Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook
 URL. Paste it in HoneyLoop under Settings, Discord. You get a message when it starts, stops, gets
 knocked out, beats a boss or hands in a quest, and a regular report with a picture of the game.
-It only sends; it can't be controlled from Discord. The link stays in `discord.json` on your
-computer, outside git and saved setups. Anyone who has it can post in that channel.
+The link stays in `discord.json` on your computer, outside git and saved setups. Anyone who has it
+can post in that channel.
+
+To control HoneyLoop from Discord as well, make a bot of your own:
+
+1. On <https://discord.com/developers/applications> choose New Application, then open **Bot**.
+2. Switch on **Message Content Intent**, press Reset Token and copy the token. It works like a
+   password: never share it.
+3. Under **OAuth2**, tick `bot`, then View Channels and Read Message History. Open the link it
+   makes and add the bot to your server.
+4. In HoneyLoop, connect the webhook first, then paste the token below it.
+
+Then type `!status`, `!picture`, `!start`, `!stop`, `!pause`, `!resume` or `!help` in the webhook's
+channel. Only the bot's owner is listened to. HoneyLoop has to be open for `!start` to work.
+
+### Reconnecting, hopping and alts
+
+Under Settings, Server and mode:
+
+- **Reconnect** joins again after a disconnect or crash, a private server first if you gave its link.
+- **Vic hop** and **Mondo hop** look for the boss in other public servers and farm in between.
+- **Alt account** makes this copy follow the field your main account is in. The main posts it to
+  Discord; the alt reads it with the bot. Each account needs its own computer, because HoneyLoop
+  uses the real mouse and keyboard.
+
+### Hatching
+
+Under Hive you can let it use Royal Jelly until enough bees have your colour. **This can't be
+undone**, so it is off until you switch it on. It never replaces gifted, mythic or event bees, or a
+bee it can't read, and stops for the session at anything unexpected.
 
 ## The AI model
 
@@ -102,10 +130,14 @@ it hasn't been seen working in the real game yet.
 | Interrupting gathering for a job | live (Mondo Chick) |
 | Planters | placing live; harvesting built |
 | Sprinklers | live; other hotbar items built |
-| Hive colour planner | advice only; doesn't hatch for you |
-| Discord reports | built |
-| Automatic hatching and jelly, reconnect | planned |
-| Blooms, goo quests, Vic Hop, Mondo Hop, RBC, alt accounts | planned |
+| Discord messages and control | built; checked against Discord's servers, not in a real channel |
+| Reconnecting after a crash, and starting with the game closed | live |
+| Reading every bee in the hive | live |
+| Hatching with Royal Jelly | built |
+| Vic hop, Mondo hop | joining another server built |
+| Alt accounts | built |
+| Graphics quality | read from Roblox's settings; advice only |
+| Robo Bear Challenge, blooms, goo quests | not built |
 
 ## Tests
 

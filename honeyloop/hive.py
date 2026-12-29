@@ -1,4 +1,6 @@
 """Plan a red, blue or white hive. Pure decisions; using jelly cannot be undone."""
+import difflib
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -32,6 +34,22 @@ class Goal:
 class Bee:
     name: str
     gifted: bool = False
+
+
+def parse(lines, gifted):
+    """A Bee from the texts of its window, such as "Shy Bee (Lvl 10)" and "Red Legendary"."""
+    text = " ".join(lines)
+    m = re.search(r"([A-Z][a-z]+)\s*Bee\b", text)
+    name = m[1] if m else "?"
+    if name not in BEES:
+        close = difflib.get_close_matches(name, BEES, 1, 0.75)
+        name = close[0] if close else "?"
+    if name != "?":  # the rarity is written there too: if they disagree, one was misread
+        rarity, color = BEES[name]
+        plain = re.sub(r"[^a-z]", "", text.lower())
+        if rarity not in plain:
+            name = "?"
+    return Bee(name, gifted)
 
 
 def protected(bee):
