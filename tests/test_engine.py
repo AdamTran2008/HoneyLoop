@@ -210,6 +210,23 @@ def test_drifting_out_of_the_field_resets_instead_of_wandering():
     assert g.respawns == 1 and not e.blocked
 
 
+def test_slipping_out_of_the_field_walks_back_without_losing_pollen():
+    class Slips(FakeGame):
+        hops = out = 0
+        def frame(self):
+            image = super().frame()
+            if 30 < self.time and self.hops < 3:  # outside until it has walked back a bit
+                self.bag = min(self.bag, 10.0)
+            return image
+        def tap(self, k):
+            self.hops += k == "space"
+            super().tap(k)
+    g = Slips(lambda g: [quest(State.ACTIVE, want("Sunflower"))])
+    e = engine(g)
+    e.cycle(None)
+    assert g.hops >= 3 and g.lost_pollen == 0 and e.respawns == 0
+
+
 def test_waits_for_the_bees_even_when_the_bar_shows_zero():
     class Slow(FakeGame):
         left = 0

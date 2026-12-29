@@ -13,6 +13,7 @@ from .travel import Account, RouteError, key_of
 
 class Engine:
     IDLE_LIMIT = 25         # seconds without the pollen number changing = not in the field
+    RETRACE_AFTER = 5       # seconds without it changing = go back the way we came
     MAX_FAILS = 2           # then skip that field for the rest of the session
 
     def __init__(self, game, cfg, detector=None, log=print, status=lambda *_: None,
@@ -129,7 +130,7 @@ class Engine:
         game.pollen_changed()
         rose = start
         questing = bool(field_work(self.quests, self.account, self.blocked)[field])
-        held, full, gathered = (), 0, False
+        held, full, gathered, hopped = (), 0, False, start
         self.status("Gathering", field)
         try:
             while True:
@@ -145,6 +146,14 @@ class Engine:
                 bag, spent = game.backpack(), now - start
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now
+                    g.returning = False
+                elif gathered and now - rose > self.RETRACE_AFTER:
+                    if not g.returning:
+                        self.log(f"{field}: no pollen, going back the way we came")
+                        g.returning = True
+                    if now - hopped > 1:  # there may be a ledge on the way
+                        hopped = now
+                        game.tap("space")
                 full = full + 1 if bag is not None and bag >= plan["max_backpack"] else 0
                 if full >= 3:  # one odd frame is not a full backpack
                     return "full"

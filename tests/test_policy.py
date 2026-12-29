@@ -73,6 +73,22 @@ def test_gives_up_on_a_token_it_never_reaches():
     assert seen[0] and False in seen and True in seen[seen.index(False):]
 
 
+def test_retraces_its_path_when_it_left_the_field():
+    g = Gatherer(CFG, PRI)
+    for keys in [("d",)] * 5 + [("d", "s")] * 4 + [("s",)] * 6:
+        g.moved(keys, 0.1, 30)
+    g.returning = True
+    seen = []
+    for _ in range(40):
+        if not g.path:
+            break
+        keys = g.step([tok(700, 700)], W, H)  # tokens are ignored on the way back
+        seen.append(keys)
+        g.moved(keys, 0.1, 30)
+    assert seen[0] == ("w",) and seen[-1] == ("a",) and ("a", "w") in seen
+    assert abs(g.pos[0]) < 3.1 and abs(g.pos[1]) < 3.1
+
+
 def test_sendinput_struct_size():
     assert ctypes.sizeof(keys.Input) == (40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
 

@@ -230,8 +230,10 @@ class Game:
 
     def claim_hive(self, skip=()):
         """From spawn, walk to a free hive and claim it. Returns its slot, or None."""
-        free = [s for s in vision.free_hives(self.frame()) if s not in skip]
-        self.tried = None
+        self.tried, image = None, self.frame()
+        if vision.facing_hives(image) < 0.12:  # red things in a field can look like the arrows
+            return None
+        free = [s for s in vision.free_hives(image) if s not in skip]
         if not free:
             return None
         slot = min(free, key=lambda s: abs(s - 3))  # nearest to spawn, which faces hive 3

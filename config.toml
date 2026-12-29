@@ -31,7 +31,7 @@ imgsz = 960
 player_x = 0.50        # where your character stands on screen (fraction of window)
 player_y = 0.55
 reach = 0.04           # closer than this counts as collected (fraction of height)
-leash_studs = 24.0     # max distance from where we entered the field
+leash_studs = 16.0     # max distance from where we entered the field
 give_up = 3.0          # seconds to chase one token before trying something else
 roam_step = 0.6        # seconds per side of the square when no token is visible
 

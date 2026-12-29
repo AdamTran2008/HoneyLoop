@@ -16,6 +16,7 @@ class Detection:
 
 OCTANTS = [("d",), ("d", "s"), ("s",), ("a", "s"),
            ("a",), ("a", "w"), ("w",), ("d", "w")]
+OPPOSITE = {"w": "s", "s": "w", "a": "d", "d": "a"}
 VECTOR = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
 
 
@@ -38,6 +39,8 @@ class Gatherer:
         self.clock = 0.0
         self.chasing = 0.0      # seconds spent walking to the current target
         self.rest_until = 0.0   # ignore tokens until then
+        self.path = []          # [keys, studs] walked lately, newest last
+        self.returning = False  # we left the field: retrace the path backwards
 
     def moved(self, keys, dt, speed):
         """speed is in studs per second and must include haste, or we drift out of the field."""
@@ -45,6 +48,18 @@ class Gatherer:
         self.pos = (self.pos[0] + x * dt * speed, self.pos[1] + y * dt * speed)
         self.clock += dt
         self.chasing += dt
+        studs = dt * speed
+        if self.returning:
+            while self.path and studs > 0:
+                step = min(studs, self.path[-1][1])
+                self.path[-1][1] -= step
+                studs -= step
+                if self.path[-1][1] <= 1e-6:
+                    self.path.pop()
+        elif self.path and self.path[-1][0] == keys:
+            self.path[-1][1] += studs
+        else:
+            self.path = self.path[-150:] + [[keys, studs]]
 
     def _leaves_leash(self, dx, dy):
         x, y = self.pos
@@ -53,6 +68,9 @@ class Gatherer:
 
     def step(self, detections, width, height):
         """Return the keys to hold right now."""
+        if self.returning and self.path:
+            self.target = None
+            return tuple(OPPOSITE[k] for k in self.path[-1][0])
         px, py = width * self.cfg["player_x"], height * self.cfg["player_y"]
         if self.target and self.chasing > self.cfg["give_up"]:
             # Still not there: it is behind a wall, or not a token at all.
