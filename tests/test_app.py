@@ -124,3 +124,52 @@ def test_hive_is_filled_in(window):
     from honeyloop.hive import Bee
     window.show_hive([Bee("Rad"), Bee("Shy", True)])
     assert window.cfg["hive"]["bees"] == ["Rad", "Shy*"] and "Rad" in window.advice.text()
+
+
+def test_a_field_is_picked_from_pictures(window):
+    from honeyloop.ui.pickers import FieldPicker, Tile
+    window.cfg["account"]["bees"] = 5
+    window.draw_fields()
+    picker = window.rings[0]
+    assert isinstance(picker, FieldPicker)
+    picker.open()
+    tiles = {t.text(): t for t in picker.popup.findChildren(Tile)}
+    assert len(tiles) == len(app.FIELDS) and not tiles["Coconut"].isEnabled()
+    tiles["Clover"].click()
+    assert window.saved[-1]["plan"]["fields"][0][0] == "Clover"
+
+
+def test_planter_fields_and_slot(window):
+    window.cfg["planters"]["slots"] = [{"slot": 5, "kind": "Candy", "fields": ["Clover", "Bamboo"]}]
+    window.draw_planters()
+    boxes = window.planter_cards[0].findChildren(app.FieldPicker)
+    boxes[0].changed("")  # no field: the others close up
+    assert window.cfg["planters"]["slots"][0]["fields"] == ["Bamboo"]
+    next(b for b in window.planter_cards[0].findChildren(app.QPushButton.__mro__[1])
+         if b.accessibleName() == "Planter slot 7").click()
+    assert window.cfg["planters"]["slots"][0]["slot"] == 7
+
+
+def test_sprinkler_and_colour_choices(window):
+    from honeyloop.ui.pickers import Tile
+    tiles = {t.accessibleName(): t for t in window.findChildren(Tile)}
+    tiles["Sprinkler: Golden Gushers"].click()
+    tiles["Hive colour: Red"].click()
+    assert window.cfg["sprinkler"]["kind"] == "golden" and window.cfg["hive"]["color"] == "red"
+
+
+def test_log_shows_text_as_it_is(window):
+    window.add_log("Couldn't read <b>this</b>")
+    assert window.log_box.toPlainText().endswith("Couldn't read <b>this</b>")
+
+
+def test_honey_rises_and_settles(qt):
+    from honeyloop.ui.art import Comb
+    comb = Comb(188)
+    comb.smooth = True
+    comb.set(0.2)
+    comb.set(0.8)
+    assert comb.level == 0.2
+    for _ in range(60):
+        comb.flow(.05, False)
+    assert abs(comb.level - 0.8) < 0.01

@@ -32,6 +32,7 @@ QToolTip {{ background: {RAISED}; color: {TEXT}; border: 1px solid {LINE}; paddi
 #railbutton:focus {{ border: 1px solid {HONEY}; }}
 #card {{ background: {PANEL}; border-radius: 14px; }}
 #well {{ background: {WELL}; border-radius: 18px; }}
+#popup {{ background: {PANEL}; border: 2px solid {LINE}; border-radius: 14px; }}
 #h1 {{ font-family: '{DISPLAY}'; font-size: 30px; }}
 #h2 {{ font-family: '{DISPLAY}'; font-size: 24px; }}
 #h3 {{ font-family: '{DISPLAY}'; font-size: 17px; }}
