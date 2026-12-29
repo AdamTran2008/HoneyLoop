@@ -6,9 +6,9 @@ a scoring function picks one, and the bot walks to it.
 It reads pixels and sends normal keyboard and mouse input. It never injects into Roblox or
 reads its memory. Automating a game can still carry account risk; use it at your own.
 
-> **Early version.** Checked in the live game so far: claiming a hive, reading your move speed
-> and quest log, walking to five fields and back, gathering with the AI,
-> making honey, talking to Black Bear, and recovering when lost. No long unattended run yet.
+> **Early version.** The main loop works in the live game: claiming a hive, reading stats and
+> quests, walking, gathering with the AI, bug runs and making honey. Several jobs are built but
+> haven't been seen working live yet, and no long unattended run has been done. See [Status](#status).
 
 ## What it does differently
 
@@ -20,8 +20,8 @@ reads its memory. Automating a game can still carry account risk; use it at your
   See [the checklist](docs/tokens.md).
 - **Finishes a field first.** It stays until every objective that field serves is done.
 - **Doesn't throw away pollen.** It walks home, and respawns only when lost or empty.
-- **Measures distance while walking.** It reads your haste stacks, so speed boosts don't make it
-  overshoot.
+- **Measures distance while walking.** It reads haste, Bear Morph and other speed boosts from the screen,
+  so they don't make it overshoot.
 - **Picks a hive for you.** At the start it claims a free hive, or uses the one you have.
 - **Works without the red cannon.** All 17 fields have a route on foot. A field it can't
   reach twice is skipped for the session.
@@ -73,21 +73,30 @@ images were corrected with help from a newer model, which may favour the current
 
 ## Status
 
+"Live" means seen working in the real game. "Built" means the code and its unit tests exist, but
+it hasn't been seen working in the real game yet.
+
 | Feature | Status |
 |---|---|
-| Token detection, staying in the field | works live |
-| Reading quests, also half-finished ones | works live |
-| Hive selection | works live (hives 2, 4 and 5 tested); tries another if one fails |
-| Move speed, haste, making honey | works live |
-| Walking without the red cannon, there and back | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower; other fields not yet |
-| Black Bear, including his 75 story quests | works live |
-| Brown, Polar, Bucko and Riley pollen objectives | read live; visiting them not verified |
-| Hive colour planner | built (advice only) |
-| Automatic hatching and jelly | planned |
-| Monster kills, blooms, goo quests | planned |
-| Reconnect, Discord reports | planned |
-| Dispensers, field boosts, planters, Memory Match | planned |
-| Vic Hop, Mondo Hop, RBC, alt accounts | planned |
+| Token detection, staying in the field | live |
+| Claiming a hive and correcting a wrong hive number | live |
+| Reading move speed, bees and other stats | live |
+| Reading quests, also half-finished ones | live |
+| Walking without the red cannon | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower, Strawberry, Bamboo, Spider, Pumpkin; other fields built |
+| Black, Mother, Science and Panda Bear | live |
+| Brown Bear, Polar Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
+| Bug runs: Ladybugs, Rhino Beetles, Spider, Werewolf | live |
+| Other bugs | built |
+| Mondo Chick | live: goes there, fights, notices a knock-out; a kill not seen yet |
+| Vicious Bee, Commando Chick, Tunnel Bear | built |
+| Wealth Clock | live |
+| Other dispensers, boosters, Memory Match | built |
+| Interrupting gathering for a job | live (Mondo Chick) |
+| Planters | placing live; harvesting built |
+| Sprinklers | live; other hotbar items built |
+| Hive colour planner | advice only; doesn't hatch for you |
+| Automatic hatching and jelly, reconnect, Discord reports | planned |
+| Blooms, goo quests, Vic Hop, Mondo Hop, RBC, alt accounts | planned |
 
 ## Tests
 

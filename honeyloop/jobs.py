@@ -48,7 +48,7 @@ JOBS = {j.key: j for j in (
         tuple(("gtf", f) for f in ("clover", "spider", "cactus", "rose", "mountaintop", "pepper")),
         note="Searches its fields at night, when it is most likely to be out.", limit=300, night=True),
     Job("mondo", "Mondo Chick", "bosses", HOUR, "kill", (("gtf", "mountaintop"),), 25,
-        note="Appears at the start of every hour.", limit=900, first_minutes=12),
+        note="Appears at the start of every hour. Can knock you out.", limit=900, first_minutes=12),
     Job("commando", "Commando Chick", "bosses", 30 * MIN, "kill", (("gtm", "commando"),), 0,
         note="The egg chick in the hideout next to Brown Bear.", limit=300),
     Job("tunnelbear", "Tunnel Bear", "bosses", 48 * HOUR, "kill", (("gtm", "tunnelbear"),), 10,

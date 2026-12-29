@@ -238,6 +238,29 @@ def health_bars(image):
     return bars
 
 
+def boss_bar(image):
+    """(x, y, share of health left) of a boss, or None. A boss shows its health as text on the
+    bar, under a brown bar with the time left. Only the two together count as a boss."""
+    time = _solid(image, [(73, 114, 157)], 6)
+    life = _solid(image, [(68, 231, 31)], 6), _solid(image, [(26, 19, 107)], 6)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(time, connectivity=8)
+    for x, y, bw, bh, area in stats[1:n]:
+        if bw < 6 or bh < 5 or area < 0.35 * bw * bh:
+            continue
+        top, end = y + bh, y + 3 * bh  # the health bar is as tall, just below, same left edge
+        below = (life[0] | life[1])[top:end, x:x + max(bw, bh * 3)] > 0
+        rows = below.mean(axis=1) > 0.6
+        if not 2 <= rows.sum() <= bh + 2 or not below[rows][:, :3].all():
+            continue
+        row = top + int(np.argmax(rows))
+        right = x
+        both = (life[0] | life[1])[row] > 0
+        while right < len(both) and both[right]:
+            right += 1
+        return (int((x + right) / 2), int(top + bh), float((life[0][row, x:right] > 0).mean()))
+    return None
+
+
 def night(image):
     """True / False from how bright the grass is (about 65 at night, 125 or more by day, on
     our own recordings), or None when there is too little grass to tell."""

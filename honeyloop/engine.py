@@ -206,7 +206,8 @@ class Engine:
                 self.board.ready_at(job, result)
             elif job.group != "planters":
                 each = place if job.group == "bugs" else None
-                self.board.stamp(job, each, ok=result in ("killed", "used", "played", "died")
+                self.board.stamp(job, each, ok=result in ("killed", "used", "played")
+                                 or result.startswith("died")
                                  or job.kind == "vicious")
             self.go_home(place if kind == "gtf" else None)
             self.convert()
@@ -219,32 +220,46 @@ class Engine:
         return travel.plan(kind, place, self.account)
 
     def kill(self, job, place, _=None):
-        """Fight whatever shows a health bar here, then pick up what it dropped."""
+        """Fight whatever shows a health bar here, then pick up what it dropped. A boss counts as
+        killed only when the game says so: its bar can also vanish because it's behind us."""
+        boss = job.group == "bosses"
         g = Gatherer({**self.cfg["gather"], "leash_studs": 11.0}, self.cfg["priority"])
         game, start = self.game, self.clock()
         last, seen, checked, held = start, None, start, ()
+        defeated, left = False, None
+
+        def health():
+            return "" if left is None else f", it had {left:.0%} health left"
         try:
             while True:
                 image = game.frame()
                 now = self.clock()
                 if held:
-                    g.moved(held, now - last, self.account.move_speed * (1 + 0.1 * game.haste()))
+                    g.moved(held, now - last, game.pace())
                 last = now
-                if game.monsters(image):
+                if boss and (bar := game.boss(image)):
+                    seen, left = now, bar[2]
+                elif game.monsters(image):
                     seen = now
-                if seen is None and job.key in game.news(image):
-                    seen = now  # our bees were faster than us
+                news = game.news(image) if boss or seen is None else ""
+                if "youdied" in news:
+                    self.sprinkled = None
+                    return "died" + health()
+                if not defeated and job.key in news:
+                    seen, defeated = now, True  # maybe our bees were faster than us
                 if seen is None and now - start > (25 if job.kind == "vicious" else 10):
                     return "not there"
-                if seen is not None and now - seen > 7:
+                if seen is not None and now - seen > 7 and (defeated or not boss):
                     return "killed"
+                if seen is not None and now - seen > 15:
+                    return "lost sight of it" + health()
                 if now - start > job.limit:
-                    return "took too long"
+                    return "took too long" + health()
                 if now - checked > 2:
                     checked = now
                     if game.at_hive():
                         self.sprinkled = None
-                        return "died"
+                        return "died" + health()
                 game.swing(True)
                 held = g.step(self.detector(image) if self.detector else [],
                               image.shape[1], image.shape[0])
@@ -363,7 +378,7 @@ class Engine:
                 found = self.detector(image) if self.detector else []
                 now = self.clock()
                 if held:
-                    g.moved(held, now - last, self.account.move_speed * (1 + 0.1 * game.haste()))
+                    g.moved(held, now - last, game.pace())
                 last = now
                 game.swing(True)
                 held = g.step(found, image.shape[1], image.shape[0])

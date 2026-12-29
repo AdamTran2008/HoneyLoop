@@ -326,3 +326,28 @@ def test_what_may_interrupt_goes_before_quest_kills():
     e = engine(g, bees=41)
     e.cfg["jobs"].update(on=["rhino", "clock"], interrupt=["clock"])
     assert [t.job.key for t in e.board.due(e.account)] == ["clock", "rhino"]
+
+
+def fight(boss, news):
+    """The result of going to Mondo Chick; `boss` and `news` give what shows after some seconds."""
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    start = []
+
+    def at(show):
+        start or start.append(g.time)
+        return show(g.time - start[0])
+    g.boss, g.news = lambda image: at(boss), lambda image: at(news)
+    return e.kill(JOBS["mondo"], "mountaintop")
+
+
+def test_a_boss_is_killed_only_when_the_game_says_so():
+    bar = (900, 300, 0.4)
+    assert fight(lambda t: bar if t < 20 else None, lambda t: "") == \
+        "lost sight of it, it had 40% health left"
+    assert fight(lambda t: bar if t < 20 or 30 < t < 60 else None,  # out of sight for a while
+                 lambda t: "mondochick" if t > 60 else "") == "killed"
+    assert fight(lambda t: bar if t < 20 else None,
+                 lambda t: "mondochick" if t > 20 else "") == "killed"
+    assert fight(lambda t: bar if t < 5 else None,
+                 lambda t: "youdied" if t > 5 else "") == "died, it had 40% health left"

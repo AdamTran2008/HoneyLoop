@@ -24,7 +24,7 @@ class Game:
             raise Stop("Roblox isn't open")
         self.stopped, self.paused = threading.Event(), threading.Event()
         self.offset = self.tried = None
-        self._news, self._news_text = None, ""
+        self._news, self._news_text, self._news_at = None, "", 0.0
 
     def focus(self):
         window.user32.SetForegroundWindow(self.hwnd)
@@ -284,6 +284,9 @@ class Game:
     def monsters(self, image):
         return vision.health_bars(image)
 
+    def boss(self, image):
+        return vision.boss_bar(image)
+
     def night(self, image):
         return vision.night(image)
 
@@ -294,12 +297,16 @@ class Game:
         return " ".join(t for _, t, _ in found or [])
 
     def news(self, image):
-        """What the messages at the bottom right say was defeated, such as "ladybug". Read in the
-        background, so this returns what was there about half a second ago."""
+        """What the messages at the bottom right say was defeated, such as "ladybug", and
+        "youdied" when we were. Read in the background, so it is about half a second old."""
+        now = time.perf_counter()
+        if now - self._news_at > 3:  # what is left from an earlier fight says nothing about this one
+            self._news, self._news_text = None, ""
+        self._news_at = now
         if self._news is None or self._news.done():
             if self._news is not None:
                 text = " ".join(l.text for l in self._news.result()).lower().replace(" ", "")
-                self._news_text = " ".join(re.findall(r"defeated(\w+)", text))
+                self._news_text = " ".join(re.findall(r"(?<=defeated)\w+|youdied", text))
             h, w = image.shape[:2]
             self._news = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
         return self._news_text

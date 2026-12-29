@@ -92,3 +92,10 @@ def test_haste_up_to_ten():
         i = (n - 2) * 12
         image[57:72, 176:188] = sheet[:, i:i + 12]
         assert vision.haste(image, 0) == n
+
+
+def test_boss_bar_near_and_far():
+    here = Path(__file__).parent
+    for name, left in (("boss_bar", 0.71), ("boss_bar_far", 0.65)):
+        assert abs(vision.boss_bar(cv2.imread(str(here / f"{name}.png")))[2] - left) < 0.03
+    assert vision.boss_bar(hud(50)) is None

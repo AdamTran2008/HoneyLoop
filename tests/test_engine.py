@@ -130,6 +130,7 @@ class FakeGame(Keys):
         return np.zeros((100, 100, 3), np.uint8)
 
     def haste(self): return 0
+    def pace(self): return 28.0
     def pollen_changed(self):
         changed, self.seen = self.bag != getattr(self, "seen", None), self.bag
         return changed
@@ -157,6 +158,7 @@ class FakeGame(Keys):
 
     speed = 20.0
     def monsters(self, image): return []
+    def boss(self, image): return None
     def news(self, image): return ""
     def night(self, image): return None
     def read_stats(self, everything=False): return [{"move_speed": 28.0}] * 2
