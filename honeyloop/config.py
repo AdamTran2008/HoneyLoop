@@ -52,24 +52,24 @@ def save(cfg, settings=SETTINGS):
 
 
 # --- named setups ---------------------------------------------------------------------
-def setups(folder=SETUPS):
-    return sorted((p.stem for p in Path(folder).glob("*.json")), key=str.lower)
+def setups(folder=None):
+    return sorted((p.stem for p in Path(folder or SETUPS).glob("*.json")), key=str.lower)
 
 
 def _setup_file(name, folder):
     name = re.sub(r"[^\w \-]", "", name).strip()[:40]
     if not name:
         raise ValueError("Give the setup a name with letters or numbers")
-    return Path(folder) / f"{name}.json"
+    return Path(folder or SETUPS) / f"{name}.json"
 
 
-def save_setup(cfg, name, folder=SETUPS):
+def save_setup(cfg, name, folder=None):
     path = _setup_file(name, folder)
     _write(path, {s: cfg[s] for s in SECTIONS})
     return path.stem
 
 
-def load_setup(cfg, name, folder=SETUPS):
+def load_setup(cfg, name, folder=None):
     """The setup's choices on top of cfg. What the account is stays as it is: that is read
     from the game, and an old setup would bring back an old move speed or bee count."""
     saved = _read(_setup_file(name, folder))
@@ -77,5 +77,5 @@ def load_setup(cfg, name, folder=SETUPS):
     return _merge(copy.deepcopy(cfg), saved)
 
 
-def delete_setup(name, folder=SETUPS):
+def delete_setup(name, folder=None):
     _setup_file(name, folder).unlink(missing_ok=True)

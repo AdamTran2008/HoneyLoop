@@ -149,15 +149,16 @@ class Board:
 
     # --- what to do -------------------------------------------------------------------
     def due(self, account, quests=(), night=None, interrupting=False):
-        """Ready tasks, quest kills first. interrupting: only what may stop gathering."""
+        """Ready tasks: what may interrupt first (it can't wait), then quest kills, then the rest.
+        interrupting: only what may stop gathering."""
         cfg, out = self.cfg["jobs"], []
         kills = wanted_kills(quests) if self.cfg["quests"]["kill"] else []
         keys = kills + [k for k in JOBS if k in cfg["on"] and k not in kills]
-        for key in keys:
+        for key in sorted(keys, key=lambda k: k not in cfg["interrupt"] or k not in cfg["on"]):
             job = JOBS.get(key)
             if job is None or account.bees < job.bees:
                 continue
-            if interrupting and key not in cfg["interrupt"]:
+            if interrupting and (key not in cfg["interrupt"] or key not in cfg["on"]):
                 continue
             if job.night and not night:
                 continue

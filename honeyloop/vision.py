@@ -173,6 +173,15 @@ def free_hives(image):
     return out
 
 
+def pick_hive(free, skip=()):
+    """Which hive to walk to: the free one nearest to spawn, which faces hive 3. Hive 6 is out of
+    view from there, so it is worth a try only when no other is free. None if all were tried."""
+    left = [s for s in free if s not in skip]
+    if left:
+        return min(left, key=lambda s: abs(s - 3))
+    return None if 6 in skip else 6
+
+
 def _solid(image, colors, close):
     """Pixels within `close` of any of these BGR colours."""
     out = np.zeros(image.shape[:2], np.uint8)

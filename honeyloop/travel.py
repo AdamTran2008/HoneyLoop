@@ -60,8 +60,11 @@ def _flatten(ops, account):
         elif op[0] == "hive":
             yield from _flatten(op[1].get(str(account.hive_slot), op[1]["default"]), account)
         elif op[0] == "ramp":  # from the hive pad to the ramp, further for higher slots
-            yield ["walk", 5, ["w"]]
+            # Natro walks forward all 5 tiles first, but close to the wall the neighbours' hive
+            # decorations can stop us half-way. Same end point, further from the wall.
+            yield ["walk", 2.5, ["w"]]
             yield ["walk", 9.2 * account.hive_slot - 4, ["d"]]
+            yield ["walk", 2.5, ["w"]]
         else:
             yield op
 

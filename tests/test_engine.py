@@ -157,6 +157,7 @@ class FakeGame(Keys):
 
     speed = 20.0
     def monsters(self, image): return []
+    def news(self, image): return ""
     def night(self, image): return None
     def read_stats(self, everything=False): return [{"move_speed": 28.0}] * 2
     def read_bees(self): return [{"bees": 41.0}] * 2
@@ -278,6 +279,7 @@ def test_unreachable_field_is_given_up_after_two_tries():
 def test_respawns_only_when_lost():
     g = FakeGame(lambda g: [], walk_home_works=False)
     e = engine(g)
+    e.slot_at = g.time  # the hive number was just checked
     play(e, 1)
     assert e.respawns == 1
 

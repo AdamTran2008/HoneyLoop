@@ -12,8 +12,12 @@ reads its memory. Automating a game can still carry account risk; use it at your
 
 ## What it does differently
 
+- **Sets itself up.** It reads your move speed, bees and hive number from the game and keeps
+  checking them. A new value is used only after two equal readings, and any of them can be set by hand.
 - **Quests you already started.** "Couldn't read the quest" is kept separate from "no quest",
-  so it never asks for the same quest over and over.
+  so it never asks for the same quest over and over. You choose which bear comes first.
+- **Knows tokens you don't own.** The AI was also trained on drawn versions of 169 token types.
+  See [the checklist](docs/tokens.md).
 - **Finishes a field first.** It stays until every objective that field serves is done.
 - **Doesn't throw away pollen.** It walks home, and respawns only when lost or empty.
 - **Measures distance while walking.** It reads your haste stacks, so speed boosts don't make it
@@ -21,6 +25,8 @@ reads its memory. Automating a game can still carry account risk; use it at your
 - **Picks a hive for you.** At the start it claims a free hive, or uses the one you have.
 - **Works without the red cannon.** All 17 fields have a route on foot. A field it can't
   reach twice is skipped for the session.
+- **Remembers your choices.** Everything is saved as you click, and whole setups can be named
+  and swapped.
 
 ## Setup (Windows, Python 3.12, NVIDIA GPU)
 
@@ -29,8 +35,9 @@ reads its memory. Automating a game can still carry account risk; use it at your
     pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
     pip install -r requirements.txt
 
-Then open `HoneyLoop.bat`, join the game and press F1. F2 pauses, F3 stops. The hive slot and
-move speed are filled in automatically. Set your bee count and quest givers in **Settings**.
+Then open `HoneyLoop.bat`, join the game and press F1. F2 pauses, F3 stops. Choose fields, quest
+givers, jobs and planters in the tabs. Anything that costs items or honey is off until you
+switch it on.
 
 ## The AI model
 
@@ -45,10 +52,24 @@ the app, in `training/`:
     python -m training.train               # 3. train
     python -m honeyloop.bot --watch        # 4. see what it sees
 
-Current model: 122 training images, checked on 62 images from two sessions it never saw.
-Precision 0.81, recall 0.88, mAP50 0.89. Most labels were proposed by an earlier model and then
-reviewed, so tokens that model missed can be missing from the labels too, which makes recall
-look a little better than it is.
+For tokens your account can't show you, train on drawn ones as well:
+
+    python -m training.art                 # download the token pictures (kept out of git)
+    python -m training.compose             # draw them as 3D coins on your screenshots
+    python -m training.train --drawn --start models/best.pt --out runs/new.pt
+    python -m training.rare runs/new.pt    # score it on tokens it can't have seen in your game
+    python -m training.checklist           # rewrite docs/tokens.md
+
+Current model: 189 real training images plus 850 drawn ones. Checked on 62 real images from two
+sessions it never trained on, at the 50% confidence the app uses:
+
+| | Before drawn tokens | Now |
+|---|---|---|
+| Real screenshots: tokens found / correct | 74% / 95% | 77% / 95% |
+| Other players' photos of 52 rare tokens: found | 17% | 76% |
+
+The "before" numbers in the first row use that model's own setting of 45%. The labels of the real
+images were corrected with help from a newer model, which may favour the current one a little.
 
 ## Status
 

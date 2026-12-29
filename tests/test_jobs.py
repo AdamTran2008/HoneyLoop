@@ -58,6 +58,33 @@ def test_hive_number_changes_only_after_two_equal_walks():
     e.check_slot = None
 
 
+def test_missing_the_hive_makes_it_check_the_number_again():
+    g, claimed = FakeGame(lambda g: []), []
+    e = engine(g, hive_slot=3)
+    e.claimed = claimed.append
+    g.find_hive = lambda: setattr(g, "home", e.account.hive_slot == 2) or g.home
+    play(e, 3)
+    assert claimed == [2] and e.respawns <= 3 + 1  # one miss, two walks to measure
+
+
+def test_starting_away_from_our_own_hive_checks_its_number():
+    g = FakeGame(lambda g: [])
+    e = engine(g, hive_slot=3)
+    g.home = False
+    e.cycle = lambda current: (_ for _ in ()).throw(StopIteration)
+    with pytest.raises(StopIteration):
+        e.run()
+    assert e.account.hive_slot == 2
+
+
+def test_bugs_our_bees_beat_to_it_count_as_killed():
+    g = FakeGame(lambda g: [])
+    e = engine(g)
+    g.news = lambda image: "ladybug"
+    assert e.kill(JOBS["ladybug"], "clover") == "killed"
+    assert e.kill(JOBS["rhino"], "clover") == "not there"
+
+
 def test_slot_from_measured_walks():
     assert vision.slot_from_tiles(19.5) == vision.slot_from_tiles(19.3) == 2
     assert vision.slot_from_tiles(28.6) == 3 and vision.slot_from_tiles(24.0) is None
@@ -283,3 +310,19 @@ def test_a_countdown_on_the_prompt_sets_the_timer():
     g.press_e = lambda: 1361
     e.do_jobs()
     assert 1200 < e.board.ready_in(JOBS["clock"]) < 1362
+
+
+def test_bugs_that_return_quickly_cannot_stop_us_from_gathering():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=10)
+    e.cfg["jobs"]["on"] = ["ladybug", "rhino"]
+    e.kill = lambda *a: setattr(g, "time", g.time + 400) or "killed"  # slower than they return
+    play(e, 2)
+    assert len(g.visits) == 2
+
+
+def test_what_may_interrupt_goes_before_quest_kills():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.cfg["jobs"].update(on=["rhino", "clock"], interrupt=["clock"])
+    assert [t.job.key for t in e.board.due(e.account)] == ["clock", "rhino"]

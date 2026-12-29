@@ -24,6 +24,7 @@ class Game:
             raise Stop("Roblox isn't open")
         self.stopped, self.paused = threading.Event(), threading.Event()
         self.offset = self.tried = None
+        self._news, self._news_text = None, ""
 
     def focus(self):
         window.user32.SetForegroundWindow(self.hwnd)
@@ -274,6 +275,17 @@ class Game:
         found, _ = self.reader.ocr(image[y + 30:y + 130, max(0, mid - 330):mid + 330])
         return " ".join(t for _, t, _ in found or [])
 
+    def news(self, image):
+        """What the messages at the bottom right say was defeated, such as "ladybug". Read in the
+        background, so this returns what was there about half a second ago."""
+        if self._news is None or self._news.done():
+            if self._news is not None:
+                text = " ".join(l.text for l in self._news.result()).lower().replace(" ", "")
+                self._news_text = " ".join(re.findall(r"defeated(\w+)", text))
+            h, w = image.shape[:2]
+            self._news = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
+        return self._news_text
+
     def press_e(self):
         """Use the thing in front of us. True, False if there is no prompt, or the seconds left
         when it says it isn't ready yet."""
@@ -363,10 +375,9 @@ class Game:
         self.tried, image = None, self.frame()
         if vision.facing_hives(image) < 0.12:  # red things in a field can look like the arrows
             return None
-        free = [s for s in vision.free_hives(image) if s not in skip]
-        if not free:
+        slot = vision.pick_hive(vision.free_hives(image), skip)
+        if slot is None:
             return None
-        slot = min(free, key=lambda s: abs(s - 3))  # nearest to spawn, which faces hive 3
         self.tried = slot
         if slot != 3:
             self.hold({"d"} if slot < 3 else {"a"})

@@ -59,3 +59,9 @@ def test_reader_gives_the_same_text_every_way():
     assert "Science" in r(page)[0].text
     assert "Science" in r.later(page).result()[0].text
     assert "Science" in r.ocr(page)[0][0][1]
+
+
+def test_picks_any_free_hive():
+    assert vision.pick_hive([1, 4]) == 4 and vision.pick_hive([1, 4], {4}) == 1
+    assert vision.pick_hive([]) == 6  # can't be seen from spawn, so just try it
+    assert vision.pick_hive([5], {5, 6}) is None

@@ -18,6 +18,7 @@ class Engine:
     RETRACE_AFTER = 5       # seconds without it changing = go back the way we came
     MAX_FAILS = 2           # then skip that field for the rest of the session
     BEES_EVERY = 1800       # seconds between looks at the number of bees
+    SLOT_EVERY = 600        # a missed hive makes us check its number again, at most this often
 
     def __init__(self, game, cfg, detector=None, log=print, status=lambda *_: None,
                  clock=time.perf_counter, claimed=lambda slot: None, stats=lambda values: None,
@@ -31,6 +32,7 @@ class Engine:
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
         self.dark, self.sprinkled, self.used = 0, None, {}
+        self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
         self.quests, self.rotation, self.respawns = [], 0, 0
         self.quests_at, self.field_time = None, 0.0
@@ -80,9 +82,10 @@ class Engine:
         raise RuntimeError("Couldn't find the hive after 3 respawns. Check the hive slot setting.")
 
     def start_at_hive(self):
-        """Claims a hive if we have none. Never respawns before trying that."""
+        """Claims a hive if we have none. Never respawns before trying that.
+        Returns True if the hive number is certain, because we just claimed it."""
         if self.game.at_hive():
-            return
+            return False
         self.status("Choosing a hive", "")
         skip = set()
         for _ in range(4):
@@ -91,7 +94,7 @@ class Engine:
                 self.log(f"Claimed hive {slot}")
                 self.account = replace(self.account, hive_slot=slot)
                 self.claimed(slot)
-                return
+                return True
             if self.game.tried:
                 self.log(f"Couldn't claim hive {self.game.tried}, trying another")
                 skip.add(self.game.tried)
@@ -100,7 +103,7 @@ class Engine:
             # Resets to our own hive if we have one, otherwise to spawn to try again.
             self.respawns += 1
             if self.game.respawn():
-                return
+                return False
         raise RuntimeError("Couldn't get a hive. Stand at your hive, or rejoin, and start again.")
 
     # --- your stats ---------------------------------------------------------------------
@@ -152,13 +155,14 @@ class Engine:
         return self.measured_at is None or self.clock() - self.measured_at > every
 
     def check_slot(self):
-        """We started at a hive we already had: is it the one in the settings? The way to the
-        red cannon tells. Like every stat, a different answer must come up twice."""
+        """For a hive we didn't just claim: is it the one in the settings? The way to the red
+        cannon tells. Like every stat, a different answer must come up twice."""
+        self.slot_doubt, self.slot_at = False, self.clock()
         if not self.cfg["auto"]["hive_slot"]:
             return
         self.status("Checking which hive is yours", "")
         before = None
-        for _ in range(3):
+        for _ in range(5):  # a jump boost can carry us past the cannon's prompt
             slot = self.game.measure_slot()
             self.respawn("back to the hive after measuring")
             if slot == self.account.hive_slot:
@@ -173,11 +177,16 @@ class Engine:
 
     # --- jobs: bugs, bosses, dispensers, memory match, planters -----------------------
     def do_jobs(self):
-        for _ in range(12):  # each one stamps its timer, so this always ends
-            tasks = self.board.due(self.account, self.quests, self.dark >= 3)
-            if not tasks:
+        """Each job at most once, then back to a field. Some bugs return as fast as we can walk
+        round them, so without this limit we would never gather."""
+        went = set()
+        while True:
+            task = next((t for t in self.board.due(self.account, self.quests, self.dark >= 3)
+                         if (t.job.key, str(t.slot)) not in went), None)
+            if task is None:
                 return
-            self.do(tasks[0])
+            went.add((task.job.key, str(task.slot)))
+            self.do(task)
 
     def do(self, task):
         job = task.job
@@ -223,6 +232,8 @@ class Engine:
                 last = now
                 if game.monsters(image):
                     seen = now
+                if seen is None and job.key in game.news(image):
+                    seen = now  # our bees were faster than us
                 if seen is None and now - start > (25 if job.kind == "vicious" else 10):
                     return "not there"
                 if seen is not None and now - seen > 7:
@@ -319,6 +330,7 @@ class Engine:
             if self.game.find_hive():
                 return
             why = "walked home but couldn't find the hive pad"
+            self.slot_doubt = self.clock() - self.slot_at > self.SLOT_EVERY
         except RouteError as e:
             why = str(e)
         self.respawn(why)
@@ -417,6 +429,11 @@ class Engine:
         return self.quests_at is None or self.clock() - self.quests_at > every
 
     def convert(self):
+        self.make_honey()
+        if self.slot_doubt:  # the bag is empty now, so checking loses nothing
+            self.check_slot()
+
+    def make_honey(self):
         self.status("Converting", "")
         if self.game.bag_done():
             return
@@ -473,11 +490,10 @@ class Engine:
 
     def run(self):
         try:
-            had_one = self.game.at_hive()
-            self.start_at_hive()
+            certain = self.start_at_hive()
             self.convert()
             self.measure(everything=True)
-            if had_one:
+            if not certain:
                 self.check_slot()
             current = None
             while True:
