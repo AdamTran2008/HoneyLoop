@@ -88,6 +88,7 @@ ICONS = {
     "gauge": '<path d="M4.500 18a9 9 0 1 1 15 0M12 13l4-4.500M12 13h.01"/>',
     "save": '<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>',
     "home": '<path d="M4 11 12 4l8 7v9h-5.500v-6h-5v6H4z"/>',
+    "chat": '<path d="M4 5h16v11h-9l-4.500 4v-4H4z"/><path d="M8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/>',
     "info": '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8h.01"/>',
     "play": '<path d="M7 5l12 7-12 7z" fill="COLOR"/>',
     "pause": '<path d="M8 5v14M16 5v14" stroke-width="3"/>',

@@ -39,6 +39,14 @@ Then open `HoneyLoop.bat`, join the game and press F1. F2 pauses, F3 stops. Choo
 givers, jobs and planters in the tabs. Anything that costs items or honey is off until you
 switch it on.
 
+### Discord messages (optional)
+
+In your own Discord server open Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook
+URL. Paste it in HoneyLoop under Settings, Discord. You get a message when it starts, stops, gets
+knocked out, beats a boss or hands in a quest, and a regular report with a picture of the game.
+It only sends; it can't be controlled from Discord. The link stays in `discord.json` on your
+computer, outside git and saved setups. Anyone who has it can post in that channel.
+
 ## The AI model
 
 `models/best.pt` is included, so there is nothing to train. It finds ability, honey and item
@@ -95,7 +103,8 @@ it hasn't been seen working in the real game yet.
 | Planters | placing live; harvesting built |
 | Sprinklers | live; other hotbar items built |
 | Hive colour planner | advice only; doesn't hatch for you |
-| Automatic hatching and jelly, reconnect, Discord reports | planned |
+| Discord reports | built |
+| Automatic hatching and jelly, reconnect | planned |
 | Blooms, goo quests, Vic Hop, Mondo Hop, RBC, alt accounts | planned |
 
 ## Tests

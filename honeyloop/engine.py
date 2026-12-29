@@ -22,13 +22,14 @@ class Engine:
 
     def __init__(self, game, cfg, detector=None, log=print, status=lambda *_: None,
                  clock=time.perf_counter, claimed=lambda slot: None, stats=lambda values: None,
-                 board=None):
+                 board=None, notify=lambda kind, title, text='': None):
         self.game, self.cfg, self.detector = game, cfg, detector
         self.log, self.status, self.clock, self.claimed = log, status, clock, claimed
         a = cfg["account"]
         self.account = Account(a["bees"], a["hive_slot"], a["move_speed"], a["red_cannon"])
         self.watch = Watch(move_speed=a["move_speed"], bees=a["bees"])
-        self.tell, self.shown = stats, {}
+        self.tell, self.shown, self.notify = stats, {}, notify
+        self.done = {}  # job -> how often, for the reports
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
         self.dark, self.sprinkled, self.used = 0, None, {}
@@ -70,6 +71,10 @@ class Engine:
             self.givers.went(q)
             self.go_home(None)
             self.read_quests()
+            now = next((x for x in self.quests if x.giver == q.giver), None)
+            if q.state is State.COMPLETE and now and now.state in (State.ACTIVE, State.MISSING):
+                self.notify("quests", f"Quest handed in: {q.title}",
+                            f"New quest: {now.title}" if now.state is State.ACTIVE else "")
 
     # --- moving -----------------------------------------------------------------------
     def respawn(self, why):
@@ -202,6 +207,7 @@ class Engine:
                 self.log(f"{job.label}: {e}")
             said = f"ready in {result // 60} min" if isinstance(result, int) else result
             self.log(f"{job.label} ({place}): {said}")
+            self.report_job(job, place, said)
             if isinstance(result, int):
                 self.board.ready_at(job, result)
             elif job.group != "planters":
@@ -213,6 +219,14 @@ class Engine:
             self.convert()
             if job.kind == "vicious" and result == "killed":
                 return
+
+    def report_job(self, job, place, said):
+        if said in ("killed", "used", "played", "placed", "harvested"):
+            self.done[job.label] = self.done.get(job.label, 0) + 1
+            if job.group in ("bosses", "memory", "planters"):  # the rest only in the report
+                self.notify("jobs", f"{job.label}: {said}", place.title())
+        elif said.startswith("died"):
+            self.notify("trouble", f"{job.label}: {said}", place.title())
 
     def route(self, kind, place):
         if kind == "gtp" and key_of(place) not in travel.DATA["routes"]["gtp"]:

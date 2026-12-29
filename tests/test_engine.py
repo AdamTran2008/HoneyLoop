@@ -295,3 +295,24 @@ def test_claims_a_hive_instead_of_respawning():
     g.free = None
     e.start_at_hive()
     assert e.respawns == 1
+
+
+def test_messages_for_discord():
+    from honeyloop.jobs import JOBS
+    g = FakeGame(lambda _: [quest(State.COMPLETE, want("Clover", True), title="Old")])
+    e, said = engine(g), []
+    e.notify = lambda *a: said.append(a)
+
+    def talk():
+        g.quests = lambda _: [quest(State.ACTIVE, want("Clover"), title="New")]
+        return True
+    g.talk = talk
+    e.read_quests()
+    for _ in range(3):
+        e.visit_givers()
+    assert said == [("quests", "Quest handed in: Old", "New quest: New")]
+    for job, result in (("ladybug", "killed"), ("mondo", "killed"),
+                        ("mondo", "died, it had 25% health left"), ("clock", "no prompt")):
+        e.report_job(JOBS[job], "clover", result)
+    assert [s[0] for s in said[1:]] == ["jobs", "trouble"]  # every ladybug would be too much
+    assert list(e.done.values()) == [1, 1]

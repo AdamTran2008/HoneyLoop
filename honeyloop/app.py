@@ -10,9 +10,9 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
                                QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import config, hive, keys
+from . import config, discord, hive, keys
 from .jobs import JOBS, PLANTERS, Board
-from .quests import GIVERS
+from .quests import GIVERS, State
 from .travel import FIELD_BEES, key_of
 from .ui.widgets import (GOOD, HONEY, MUTED, STYLE, Hexagon, Page, Ring, Stepper, Toggle, button,
                          card, column, combo, icon, label, row, setting)
@@ -45,6 +45,7 @@ class Bridge(QObject):
     stats = Signal(dict)
     ended = Signal(str)
     claimed = Signal(int)
+    discord = Signal(bool, str)
 
 
 class Window(QMainWindow):
@@ -54,7 +55,10 @@ class Window(QMainWindow):
         self.board = board or Board(self.cfg)
         self.gathering, self.was, self.stats, self.lines = None, {}, {}, []
         self.started, self.trips, self.state = None, 0, ("Ready", "Press Start when you are in the game.")
+        self.engine, self.reported, self.counted = None, 0, {}
         self.bridge = Bridge()
+        self.discord = discord.Discord(self.cfg, self.bridge.discord.emit)
+        self.bridge.discord.connect(self.discord_changed)
         self.bridge.log.connect(self.add_log)
         self.bridge.status.connect(self.set_status)
         self.bridge.stats.connect(self.show_stats)
@@ -499,12 +503,85 @@ class Window(QMainWindow):
             "whole sets of choices, for example one for quests and one for the night.")
         self.setup_cards = []
         self.draw_setups()
+        self.discord_section(page)
         page.section("info", "About", "", card(
             label("HoneyLoop finds tokens with its own AI model and reads the game from the screen, on "
-                  "this computer only..", wrap=True),
+                  "this computer only. Nothing is sent anywhere unless you connect Discord.", wrap=True),
             label("Routes come from Natro Macro (GPL-3.0). HoneyLoop is GPL-3.0 as well. Macros can be "
                   "against a game's rules, so use it at your own risk.", "muted", wrap=True)))
         return page
+
+    # --- discord ----------------------------------------------------------------------
+    def discord_section(self, page):
+        d = self.cfg["discord"]
+        self.webhook = QLineEdit()
+        self.webhook.setEchoMode(QLineEdit.Password)
+        self.webhook.setPlaceholderText("Paste the webhook link here")
+        self.webhook.setAccessibleName("Discord webhook link")
+        self.webhook.returnPressed.connect(self.connect_discord)
+        self.connect_b = button("Connect", self.connect_discord, "small")
+        self.disconnect_b = button("Disconnect", self.disconnect_discord, "danger")
+        self.discord_note = label("", "muted", wrap=True)
+
+        def choice(key, title, note):
+            return setting(title, note, Toggle(d[key], lambda v: self.set("discord", key, v), f"Discord: {title}"))
+        page.section("chat", "Discord", "Get messages in a channel of your own server. In Discord: Server "
+                     "Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Keep the link to "
+                     "yourself, because anyone who has it can post in that channel.", card(
+            row(self.webhook, self.connect_b, self.disconnect_b, stretch=0), self.discord_note), card(
+            setting("Send a report every", "What it did and what is left. 0 means never.", Stepper(
+                d["report_minutes"], 0, 600, 10, " min", name="Discord report every",
+                changed=lambda v: self.set("discord", "report_minutes", int(v)))),
+            choice("pictures", "Add a picture of the game", "Only while Roblox is in front, so your other "
+                   "windows are never sent. The game's chat and names can be on it."),
+            choice("trouble", "When something goes wrong", "It stopped by itself, or a boss knocked you out."),
+            choice("jobs", "Bosses, Memory Match and planters", ""),
+            choice("quests", "Quests handed in", "")))
+        self.show_discord()
+
+    def show_discord(self, text=None):
+        on = bool(self.discord.link)
+        self.disconnect_b.setVisible(on)
+        self.connect_b.setText("Replace" if on else "Connect")
+        self.discord_note.setText(text or ("Connected. The link is saved on this computer only." if on
+                                           else "Not connected."))
+
+    def connect_discord(self):
+        if self.discord.connect(self.webhook.text()):
+            self.show_discord("Sending a test message…")
+        else:
+            self.show_discord("That isn't a webhook link. It starts with https://discord.com/api/webhooks/")
+
+    def disconnect_discord(self):
+        self.discord.disconnect()
+        self.show_discord()
+
+    def discord_changed(self, ok, text):
+        if ok:
+            self.webhook.clear()
+        self.show_discord(None if ok else text)
+        self.add_log(text)
+
+    def report(self):
+        """The regular message: what it is doing, what it did since the last one, what is left."""
+        state, detail = self.state
+        if self.game and self.game.paused.is_set():
+            state, detail = "Paused", ""
+        lines = [f"**Now:** {state} {NAMES.get(key_of(detail), detail)}".rstrip(),
+                 f"**Running for:** {ago(time.time() - self.started)}, {self.trips} trips home"]
+        if self.stats.get("backpack") is not None:
+            lines.append(f"**Backpack:** {self.stats['backpack']:.0f}%")
+        done = dict(self.engine.done) if self.engine else {}
+        new = {k: n - self.counted.get(k, 0) for k, n in done.items() if n > self.counted.get(k, 0)}
+        self.counted = done
+        if new:
+            lines.append("**Done since the last report:** " + ", ".join(
+                k + (f" x{n}" if n > 1 else "") for k, n in new.items()))
+        for q in list(self.engine.quests) if self.engine else []:
+            if q.state is State.ACTIVE:
+                left = [f"{o.action} {o.target}" for o in q.objectives if not o.done]
+                lines.append(f"**{q.title}:** " + (", ".join(left) + " left" if left else "ready to hand in"))
+        self.discord.say("info", "HoneyLoop report", "\n".join(lines), picture=True)
 
     def draw_setups(self):
         cards = [card(row(
@@ -594,14 +671,18 @@ class Window(QMainWindow):
             message = "Stopped"
             try:
                 b.status.emit("Loading", "")
-                Engine(game, cfg, load_detector(cfg), log=b.log.emit, status=b.status.emit,
-                       claimed=b.claimed.emit, stats=lambda v: b.stats.emit(dict(v)),
-                       board=self.board).run()
+                self.engine = Engine(game, cfg, load_detector(cfg), log=b.log.emit,
+                                     status=b.status.emit, claimed=b.claimed.emit,
+                                     stats=lambda v: b.stats.emit(dict(v)), board=self.board,
+                                     notify=lambda *a: self.discord.say(*a, picture=True))
+                self.engine.run()
             except Exception as e:  # shown to the user; keys are released in Engine.run
                 message = str(e) or type(e).__name__
             game.release()
             b.ended.emit(message)
         self.started, self.trips = time.time(), 0
+        self.engine, self.reported, self.counted = None, time.time(), {}
+        self.discord.say("info", "HoneyLoop started")
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
         self.refresh()
@@ -621,6 +702,11 @@ class Window(QMainWindow):
             self.game.stopped.set()
 
     def ended(self, message):
+        ran = f"Ran for {ago(time.time() - self.started)}, {self.trips} trips home." if self.started else ""
+        if message == "Stopped":
+            self.discord.say("info", "HoneyLoop stopped", ran)
+        else:
+            self.discord.say("trouble", "HoneyLoop stopped by itself", f"{message}\n{ran}", picture=True)
         self.thread = self.game = self.started = None
         self.set_status("Stopped" if message == "Stopped" else "Stopped by itself",
                         "" if message == "Stopped" else message)
@@ -654,11 +740,17 @@ class Window(QMainWindow):
             self.tiles["time"].setText(ago(time.time() - self.started) if self.started else "–")
             self.tiles["trips"].setText(str(self.trips) if self.started else "–")
             self.show_dues()
+            every = self.cfg["discord"]["report_minutes"] * 60
+            if self.started and every and time.time() - self.reported >= every:
+                self.reported = time.time()
+                self.report()
 
     def closeEvent(self, event):
         self.stop()
         if self.thread:
             self.thread.join(2)
+            QApplication.processEvents()  # so ended() can still report it
+        self.discord.finish()
         event.accept()
 
 

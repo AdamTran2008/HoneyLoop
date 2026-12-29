@@ -6,5 +6,7 @@ __pycache__/
 *.pt
 !/models/best.pt
 settings.json
+discord.json
+*.tmp
 state.json
 /setups/

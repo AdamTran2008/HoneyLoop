@@ -38,6 +38,13 @@ slots = []             # e.g. [{slot = 5, kind = "Candy", fields = ["Clover", "D
 [hotbar]               # items to use while gathering
 uses = []              # e.g. [{slot = 3, minutes = 10}]
 
+[discord]              # the webhook link itself is kept in discord.json, never here
+report_minutes = 60    # 0 = no regular report
+pictures = true        # add a picture of the game
+trouble = true         # it stopped by itself, or a boss knocked you out
+jobs = true            # bosses, Memory Match and planters
+quests = true          # a quest was handed in
+
 [plan]                 # fields to farm in turn when no quest needs anything
 fields = [["Sunflower", 15], ["Dandelion", 15]]
 max_backpack = 95

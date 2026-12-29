@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "settings.json"
 SETUPS = ROOT / "setups"
 # Everything the app can change. Each choice is saved the moment it is made.
-SECTIONS = ("account", "auto", "quests", "jobs", "sprinkler", "planters", "hotbar", "plan", "hive")
+SECTIONS = ("account", "auto", "quests", "jobs", "sprinkler", "planters", "hotbar", "plan", "hive",
+            "discord")
 
 
 def _merge(cfg, saved):
