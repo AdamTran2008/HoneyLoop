@@ -139,7 +139,7 @@ it hasn't been seen working in the real game yet.
 | Vic hop, Mondo hop | changing servers and searching the fields at night seen live; no Vicious Bee found yet |
 | Alt accounts | built |
 | Graphics quality | read from Roblox's settings; advice only |
-| Ant Challenge: dodges mowers and ants, collects pollen, keeps your old amulet | experimental: best live try so far reached round 11, score 56, about 210,000 pollen |
+| Ant Challenge: dodges mowers and ants, plays until ant quests are done, can buy passes with tickets, keeps your old amulet | experimental: finished a 10 million Ant Field quest live, about 260,000 pollen a pass on the hive it was tested with |
 | Robo Bear Challenge, blooms, goo quests | not built |
 
 ## Tests

@@ -19,6 +19,7 @@ DOORS = (2.5, 7.6, 11.0)    # the row where each door ends, on the side of the h
 WHEELS = (-0.2, 4.2, 8.6)   # the row of the near wheels of a mower in each lane
 ROWS, SIDE = (1.0, 11.6), 6.5  # new ants drop in at the sides
 HORIZON, NEAR, STEP, FEET = 0.1992, 2.4111, 0.18075, 1.87  # the camera, see row_at
+PRICE = 10                  # tickets for a pass
 MOWERS = 8                  # round; the first one was seen in round 9
 GOALS = (4, 6, 8, 12, 16, 20, 24, 28, 32, 38, 42)  # thousand pollen for each round, from 1
 WIDE = 0.139                # width of a tile, per pixel below the horizon
@@ -111,13 +112,14 @@ def find_ants(image):
 def health(image):
     """Your own health, 0 to 1, from the bar at the top right. It is hidden when it is full."""
     h, w = image.shape[:2]
-    line = image[int(h * .0198), int(w * .9245):int(w * .9905)].astype(int)
+    line = image[int(h * .0198), int(w * .9302):int(w * .9905)].astype(int)
     grey = (line.max(axis=1) - line.min(axis=1) < 45)
     full = line.max(axis=1) - line.min(axis=1) > 120
     blue, green, red = np.median(line, axis=0)
     if not full.any() and grey.mean() > .9 and 60 < green < 110 and blue >= green > red:
         return .01  # the bar is there, but nothing is left in it
-    return float(full.mean()) if full.any() and (full | grey).mean() > .9 else 1.0
+    left = int(full.argmin()) if not full.all() else len(full)  # it is filled from the left
+    return left / len(full) if left and full.sum() <= left + 2 and (full | grey).mean() > .9 else 1.0
 
 
 def own_place(image):
@@ -165,6 +167,8 @@ def board(texts):
             out["left"] = int(m[1]) * 60 + int(m[2])
         if m := re.match(r"^([\d,]+)/([\d,]+000)$", t):
             out["pollen"], out["goal"] = (int(n.replace(",", "")) for n in m.groups())
+            if out["pollen"] > 1.5 * out["goal"]:
+                del out["pollen"], out["goal"]
     number = out.get("round", 0)  # "Round: 3" is sometimes read as 73, but its goal gives it away
     if number and ("goal" not in out or number > 40 or
                    number <= len(GOALS) and GOALS[number - 1] * 1000 != out["goal"] or
@@ -245,15 +249,15 @@ class Arena:
         misses = (row > 5, row < 3 or row > 10, row < 7.4)
         return all(self.safe(i, now) or misses[i] for i in range(3))
 
-    def step(self, tokens, now, ants=(), health=1.0):
+    def step(self, tokens, now, ants=()):
         """tokens: (name, conf, cols, rows) from us, ants: (cols, rows). Returns the keys to hold."""
-        near = self.CLOSE * (1.7 if health < .5 else 1)
+        near = self.CLOSE  # more than this when hurt only drives us into corners
         tokens = [t for t in tokens if all((t[2] - c) ** 2 + (t[3] - r) ** 2 > 6 for c, r, *_ in ants)]
-        keys = self.wish(tokens if health > .3 else (), now)
+        keys = self.wish(tokens, now)
         if not self.clear(self.row, now):
             return keys  # a mower is worse than an ant
         ants = [(a[0], a[1], near * (1.7 if any(a[2:]) else 1)) for a in ants]
-        ants = [a for a in ants if a[0] ** 2 + a[1] ** 2 < (a[2] + 2) ** 2]
+        ants = [a for a in ants if a[0] ** 2 + a[1] ** 2 < (a[2] + 4) ** 2]
         return self.around(keys, ants, now) if ants else keys
 
     def around(self, wish, ants, now):
@@ -261,13 +265,13 @@ class Arena:
         best, least = (), None
         for keys in ((), ("w",), ("s",), ("a",), ("d",), ("w", "a"), ("w", "d"), ("s", "a"), ("s", "d")):
             cost = 0
-            for far in (1.5, 3):  # look one step ahead, and two: there may be an ant behind the ant
+            for far, weight in (1.5, 1), (3, .6), (5, .05):  # there may be an ant behind the ant
                 n = far / max(1, len(keys)) ** .5
                 dx, dy = n * (("d" in keys) - ("a" in keys)), n * (("w" in keys) - ("s" in keys))
                 row, col = min(max(self.row + dy, .5), 11.5), self.col + dx
                 dy = row - self.row
-                cost += sum(max(0, near - ((c - dx) ** 2 + (r - dy) ** 2) ** .5) ** 2 for c, r, near in ants)
-                cost += (60 if far < 2 else 4) * (not self.clear(row, now)) + 8 * max(0, abs(col) - self.side - 1)
+                cost += weight * sum(max(0, near - ((c - dx) ** 2 + (r - dy) ** 2) ** .5) ** 2 for c, r, near in ants)
+                cost += (60 if far < 2 else 4) * (not self.clear(row, now)) + 2 * max(0, abs(col) - self.side) ** 2
             cost += .5 * len(set(keys) ^ set(wish))
             if least is None or cost < least - 1e-9:
                 best, least = keys, cost
@@ -338,6 +342,27 @@ def enter(game):
     return True
 
 
+def walk(game, *steps):
+    for keys, tiles in steps:
+        game.hold(set(keys))
+        game.travel(tiles)
+        game.release()
+    game.wait(.6)
+
+
+def buy(game, most=10):
+    """From the entrance to the pad that sells Ant Passes for tickets, and back. Returns the
+    tickets paid, or 0. Nothing is bought unless the price is read and at most `most`."""
+    walk(game, ("a", 6), ("as", 10))
+    text = game.banner(game.frame())
+    price = re.search(r"(\d+)\s*Ticket", text, re.I)
+    paid = int(price[1]) if price and "pass" in text.lower() and int(price[1]) <= most else 0
+    if paid and game.press_e() is not True:
+        paid = 0
+    walk(game, ("wd", 10), ("d", 6))
+    return paid
+
+
 def keep_old(game):
     """Close the amulet window without giving up the amulet you wear. It opens a few seconds
     after the end. True when it was closed, or never came."""
@@ -380,11 +405,11 @@ def play(game, detector, priority, log=print, limit=320, watch=None):
             tokens = [(d.name, d.conf, *spot(d.x, d.y, w, h)) for d in (detector(image) if detector else [])]
             hurt = health(image)
             worst = min(worst, hurt)
-            held = arena.step(tokens, now, arena.track(find_ants(image), now), hurt)
+            held = arena.step(tokens, now, arena.track(find_ants(image), now))
             if now - start > 10 and (prompt or now - prompted > 1):  # slow, so not every time
                 prompted = now
                 prompt = vision.find(image[:h // 4], "e_button", 30) is not None
-            home = prompt or now - alive > 12
+            home = prompt or now - alive > 25
             over = over + 1 if home else 0
             if over >= 3:
                 break
@@ -395,15 +420,18 @@ def play(game, detector, priority, log=print, limit=320, watch=None):
             if watch:
                 watch(image, arena, held)
             if pending and pending.done():
-                seen, pending = board([l.text for l in pending.result()]), None
-                if "left" in seen:
+                texts, pending = [l.text for l in pending.result()], None
+                if any("Reward" in t or "Amulet" in t for t in texts):
+                    break
+                seen = board(texts)
+                if seen:
                     alive = now
                 if seen.get("round", 0) >= MOWERS:
                     arena.mowers()
                 if "goal" in seen and "round" in seen:
                     done = 1000 * sum(GOALS[:seen["round"] - 1])
                 best = {**best, **{k: v for k, v in seen.items()
-                                   if k in ("left", "pollen", "goal") or v >= best.get(k, 0)}}
+                                   if k in ("left", "pollen", "goal") or 0 <= v - best.get(k, 0) < 40}}
             if pending is None and now - asked > 1.5:
                 asked, pending = now, game.reader.later(
                     image[int(h * .2):int(h * .42), int(w * .38):int(w * .68)].copy())

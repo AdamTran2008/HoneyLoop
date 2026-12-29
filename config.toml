@@ -21,6 +21,7 @@ givers = ["black", "brown"]   # in order of priority; see quests.GIVERS for all 
 check_minutes = 4
 kill = true            # go and fight the bugs that a quest asks for
 ants = false           # play the Ant Challenge when a quest needs it; uses your Ant Passes
+tickets = 0            # tickets to spend at most on Ant Passes for quests, each run (10 a pass)
 
 [jobs]                 # see jobs.py for every name
 on = []                # what to do whenever it is ready

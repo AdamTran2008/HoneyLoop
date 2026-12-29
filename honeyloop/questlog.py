@@ -15,7 +15,7 @@ WIDTH = 310  # the text column of the quest menu, in pixels
 _NUM = r"[\doO][\doO.,\s]*"
 _PROGRESS = re.compile(rf"({_NUM})/\s*({_NUM})$")
 _PERCENT = re.compile(r"\(\s*([\doO.]+)\s*%\s*\)$")
-_DONE = re.compile(r"complete[!l1i.]*$", re.I)
+_DONE = re.compile(r"complete[!l1i.]*(\s*talk\s*to.*)?$", re.I)  # "Complete! Talk to Black Bear."
 
 
 @dataclass(frozen=True)
@@ -83,8 +83,10 @@ def objective(text):
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
     m = re.search(r"pollen(?:fromthe(\w+))?$", body)
-    if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or m and m[1] == "antfield":
-        return Objective("kill", "ants", finished)  # both are done in the Ant Challenge
+    if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or m and m[1] and re.match("a[nm]?[tl]?f[il1]*e[il1]*d$", m[1]):
+        have, need = (number(progress[1]), number(progress[2])) if progress else (0, 0)
+        return Objective("kill", "ants", finished, have, need,  # both are done in the Ant Challenge
+                         "pollen" if m else re.sub("^(defeat|kill)o*", "", body))
     if re.match("(defeat|kill)", body):
         mob = next((job for words, job in MOBS.items() if words in body), None)
         # "Defeat 100 ants" and the like: we know it is a fight, but not one we can do.
@@ -131,7 +133,7 @@ class Log:
             if b.top < 6 or b.bottom > height - 12:
                 continue  # may be cut off; the next page shows it whole
             o = objective(b.text)
-            key = re.sub(r"\W|\d", "", (o.target if o else b.text).lower())
+            key = re.sub(r"\W|\d", "", ((o.what or o.target) if o else b.text).lower())
             if len(key) < 3:
                 continue
             if o is None:

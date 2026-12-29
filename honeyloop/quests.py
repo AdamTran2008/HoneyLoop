@@ -4,7 +4,7 @@ The rule that prevents "tries to start the same quest forever": failing to read 
 NOT the same as having no quest. Only a clear reading may send us to the quest giver.
 """
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from .travel import FIELD_BEES, key_of, reachable
@@ -35,6 +35,9 @@ class Objective:
     action: str    # collect / kill / get / feed
     target: str
     done: bool = False
+    have: int = field(default=0, compare=False)
+    need: int = field(default=0, compare=False)
+    what: str = field(default="", compare=False)  # when several goals share one target
 
 
 @dataclass(frozen=True)

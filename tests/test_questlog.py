@@ -82,3 +82,12 @@ def test_story_quests_without_the_bears_name_are_still_recognised():
     assert giver_of("You Blue It") == "black" and giver_of("SunflowerStart") == "black"
     assert giver_of("Y0u BlueIt") == "black"
     assert giver_of("Honey Bee's Honey Hunt") != "black" and giver_of("Brown Bear: Sun-Dand") == "brown"
+
+
+def test_finished_quest_that_says_who_to_talk_to_is_complete():
+    log = Log()
+    texts = ["You BlueIt", "Collect350.000.000BluePollen. Complete! Talk to Black Bear.",
+             "Collect 10.000.00oPollenfrom theAnt Field.Complete!Talk toBlack Bear."]
+    log.add([Line(t, 40 * i + 10, 40 * i + 30) for i, t in enumerate(texts)], 1000)
+    log.ended = True
+    assert [q.state for q in log.result(["black"])] == [State.COMPLETE]

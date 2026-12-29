@@ -65,6 +65,7 @@ def test_reads_the_board():
     assert ants.board(["Time:4:35", "Round:3", "6,122/8,000", "Score:13", "+112"]) == {
         "left": 275, "round": 3, "pollen": 6122, "goal": 8000, "score": 13}
     assert "round" not in ants.board(["Round:73", "6,122/8,000"])
+    assert ants.board(["1,386,604/38,000"]) == {}
     assert ants.board(["Time:4:5u", "Rclnd:3", "8,739/16,"]) == {}
 
 
@@ -86,6 +87,7 @@ def test_a_token_next_to_an_ant_is_left_alone():
 
 
 @pytest.mark.parametrize("text", ["Defeat 100 Ants. 12/100", "Defeat 20 Fire Ants. 0/20",
+                                  "Collect 10.000.000Pollen from theAn Field.5/10.000,000",
                                   "Collect 10,000,000 Pollen from the Ant Field. 5/10,000,000"])
 def test_ant_quests_are_played_only_when_allowed(text):
     from honeyloop.config import load
@@ -119,19 +121,65 @@ def test_waits_for_the_dispenser_message_before_entering():
     assert ants.enter(game) and game.said == [] and game.held == [{"s"}]
 
 
-@pytest.mark.parametrize("result, said", [
-    ({"round": 9, "score": 43, "pollen": 175000, "seconds": 141}, "played"),
-    ({"round": 0, "score": 0, "pollen": 0, "seconds": 15}, "it didn't start"), (None, "no prompt")])
-def test_the_job_says_what_happened(monkeypatch, result, said):
+def ant_engine(monkeypatch, gains, tickets=0, passes=1, allowed=True):
+    """An engine whose quest wants 1000 pollen and gets `gains`, one for each try."""
     from types import SimpleNamespace
-    from honeyloop.engine import Engine
-    walked, log = [], []
-    game = SimpleNamespace(press_e=lambda: True, hold=lambda k: None, travel=walked.append,
-                           release=lambda: None, wait=lambda s: None)
-    me = SimpleNamespace(game=game, detector=None, cfg={"priority": {}}, log=log.append)
-    monkeypatch.setattr(ants, "play", lambda *a: result)
-    assert Engine.ants(me, None, "antpass").startswith(said)
-    assert walked == [12, 4] and bool(log) == (said == "played")
+    from honeyloop import engine
+    from honeyloop.quests import Objective, Quest, State
+    me = engine.Engine.__new__(engine.Engine)
+    have = [passes, 0]  # passes, pollen
+    quest = lambda: Quest("black", State.ACTIVE, "T", (
+        Objective("kill", "ants", have[1] >= 1000, have[1], 1000, "pollen"),))
+    me.game = SimpleNamespace(press_e=lambda: 3000, frame=lambda: None,
+                              at_hive=lambda: True, face_hives=lambda: True,
+                              banner=lambda i: "Spend 1 Ant Pass" if have[0] else "You need 1 Ant Pass")
+    me.cfg = {"priority": {}, "quests": {"ants": allowed, "tickets": tickets}}
+    me.detector, me.tickets, me.account, me.said, me.quests = None, 0, None, [], [quest()]
+    me.log = me.said.append
+    me.respawn = lambda why: None
+    me.route = lambda *a: None
+    me.read_quests = lambda names=None: setattr(me, "quests", [quest()])
+    monkeypatch.setattr(engine.travel, "follow", lambda *a: None)
+    monkeypatch.setattr(ants, "walk", lambda *a: None)
+
+    def buy(game, most):
+        have[0] += 1
+        return 10
+
+    def play(*a):
+        have[0] -= 1
+        have[1] += gains.pop(0)
+        return {"round": 9, "score": 43, "pollen": 175000, "seconds": 141}
+    monkeypatch.setattr(ants, "buy", buy)
+    monkeypatch.setattr(ants, "play", play)
+    return me
+
+
+def test_buys_passes_until_the_quest_is_done(monkeypatch):
+    me = ant_engine(monkeypatch, [400, 400, 400, 400], tickets=100)
+    assert me.ants(None, "antpass") == "played"
+    assert me.tickets == 20 and any("about 2 more tries" in t for t in me.said)
+
+
+def test_never_spends_more_tickets_than_allowed(monkeypatch):
+    me = ant_engine(monkeypatch, [1] * 20, tickets=25)
+    me.ants(None, "antpass")
+    assert me.tickets == 20
+    me = ant_engine(monkeypatch, [1], tickets=0, passes=0)
+    assert me.ants(None, "antpass") == 3000 and me.tickets == 0  # waits for the free one
+    me = ant_engine(monkeypatch, [1] * 5, tickets=100, allowed=False)
+    assert me.ants(None, "antpass") == "played" and me.tickets == 0
+
+
+def test_two_ant_goals_in_one_quest_are_kept_apart():
+    from honeyloop.questlog import Line, Log
+    log = Log()
+    texts = ["Eager Exterminator", "Defeat 50 Ants. Complete!", "Defeat 28 Fire Ants. 3/28",
+             "Collect 10.000.000Pollen from theAnt Field.6,062,982/10.000,000"]
+    log.add([Line(t, 40 * i + 10, 40 * i + 30) for i, t in enumerate(texts)], 1000)
+    goals = list(next(iter(log.quests.values())).values())
+    assert [(o.done, o.have, o.need) for o in goals] == [
+        (True, 0, 0), (False, 3, 28), (False, 6062982, 10_000_000)]
 
 
 def test_gives_way_to_an_ant_that_walks_towards_us():
@@ -204,3 +252,13 @@ def test_keep_old_waits_for_the_window_and_checks_that_it_closed():
                            reader=SimpleNamespace(ocr=lambda i: (pages.pop(0), 0)),
                            mouse=lambda x, y, click: clicks.append((x, y)))
     assert ants.keep_old(game) and clicks == [(900, 595)] * 2
+
+
+def test_health_bar():
+    import numpy as np
+    image = np.full((1009, 1920, 3), (20, 70, 22), np.uint8)
+    assert ants.health(image) == 1  # hidden: full
+    image[12:28, 1784:1904] = (90, 81, 71)
+    assert ants.health(image) < .05
+    image[12:28, 1784:1844] = (30, 233, 194)
+    assert abs(ants.health(image) - .5) < .03

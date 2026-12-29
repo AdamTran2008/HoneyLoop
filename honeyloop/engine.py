@@ -35,6 +35,7 @@ class Engine:
         self.bees_list, self.hive_at, self.hatching = None, None, True
         self.hop_at, self.hop_seen = float("-inf"), set()
         self.done = {}  # job -> how often, for the reports
+        self.tickets = 0  # spent on Ant Passes
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
         self.dark, self.sprinkled, self.used = 0, None, {}
@@ -299,23 +300,61 @@ class Engine:
         done = self.game.press_e()
         return {True: "used", False: "no prompt"}[done] if isinstance(done, bool) else done
 
+    def ant_goals(self):
+        """What the quests still want from the Ant Challenge."""
+        return [o for q in self.quests if q.state is State.ACTIVE for o in q.objectives
+                if o.target == "ants" and not o.done]
+
     def ants(self, job, place, _=None):
-        """Take the free pass if there is one, then play from the pad next to the dispenser."""
+        """Play. For a quest, go on until it is done, as long as there are passes or tickets."""
+        for _ in range(10):  # then the other jobs get a turn
+            goals = self.ant_goals() if self.cfg["quests"]["ants"] else []
+            before = {(o.what, o.need): o.have for o in goals}
+            result = self.ant_try()
+            if result != "played":
+                return result
+            if not goals:
+                return "played"
+            self.read_quests([q.giver for q in self.quests if q.state is State.ACTIVE])
+            goals = self.ant_goals()
+            if not goals and any(q.state is State.UNREADABLE for q in self.quests):
+                self.log("Ant Challenge: couldn't read the quests, so it stops here for now")
+                return 0
+            if not goals:
+                self.log("Ant Challenge: the quests are done with it")
+                return "played"
+            for o in goals:
+                gain = o.have - before.get((o.what, o.need), o.have)
+                if gain > 0:
+                    self.log(f"Ant Challenge: {gain:,} {o.what} this time, "
+                             f"about {-(-(o.need - o.have) // gain)} more tries")
+            if self.cfg["quests"]["tickets"] - self.tickets < ants.PRICE:
+                return "played"
+            if not (self.game.at_hive() and self.game.face_hives()):  # it ends there, so that is quick
+                self.respawn("ready for the next Ant Challenge")
+            travel.follow(self.route("gtc", place), self.account, self.game)
+        return 0
+
+    def ant_try(self):
+        """From the free dispenser. It ends at the hive, or here when there is no pass."""
         game = self.game
         free = game.press_e()  # seconds left when it isn't ready
-        for keys, tiles in (("wd", 12), ("w", 4)):
-            game.hold(set(keys))
-            game.travel(tiles)
-            game.release()
-        game.wait(.6)
-        self.sprinkled = None  # we end at the hive
+        ants.walk(game, ("wd", 12), ("w", 4))
+        if "need" in game.banner(game.frame()).lower():
+            budget = self.cfg["quests"]["tickets"] - self.tickets if self.ant_goals() else 0
+            paid = ants.buy(game, budget) if budget >= ants.PRICE else 0
+            self.tickets += paid
+            if not paid:  # come back for the next free one
+                return free if free is not True and free else "no pass"
+            self.log(f"Bought an Ant Pass for {paid} tickets ({self.tickets} so far)")
         said = ants.play(game, self.detector, self.cfg["priority"])
-        if said is None:  # no Ant Pass left: come back for the next free one
-            return free if free is not True and free else "no prompt"
+        if said is None:
+            return "no prompt"
+        self.sprinkled = None  # we are at the hive now
         if not said["round"]:
             return "it didn't start"
         self.log(f"Ant Challenge: round {said['round']}, {said['score']} ants, "
-                 f"{said['pollen']:,} pollen in {said['seconds']} s")
+                 f"at least {said['pollen']:,} pollen in {said['seconds']} s")
         return "played"
 
     def memory(self, job, place, _=None):
