@@ -302,7 +302,7 @@ class Engine:
     def ants(self, job, place, _=None):
         """Take the free pass if there is one, then play from the pad next to the dispenser."""
         game = self.game
-        game.press_e()
+        free = game.press_e()  # seconds left when it isn't ready
         for keys, tiles in (("wd", 12), ("w", 4)):
             game.hold(set(keys))
             game.travel(tiles)
@@ -310,10 +310,10 @@ class Engine:
         game.wait(.6)
         self.sprinkled = None  # we end at the hive
         said = ants.play(game, self.detector, self.cfg["priority"])
-        if said is None:
-            return "no prompt"
+        if said is None:  # no Ant Pass left: come back for the next free one
+            return free if free is not True and free else "no prompt"
         if not said["round"]:
-            return "it didn't start, maybe there is no Ant Pass left"
+            return "it didn't start"
         self.log(f"Ant Challenge: round {said['round']}, {said['score']} ants, "
                  f"{said['pollen']:,} pollen in {said['seconds']} s")
         return "played"
