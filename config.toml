@@ -48,7 +48,7 @@ token = 1.0
 
 [detect]
 model = "models/best.pt"
-confidence = 0.45
+confidence = 0.5
 imgsz = 960
 
 [gather]

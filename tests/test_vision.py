@@ -48,3 +48,14 @@ def test_free_hives_from_spawn():
     # A claimed pad with red paint and red bees on it, seen in the live game.
     assert vision.free_hives(cv2.imread(str(Path(__file__).parent / "spawn_painted.png"))) == [4, 5]
     assert vision.free_hives(np.full((1009, 1920, 3), 120, np.uint8)) == []
+
+
+def test_reader_gives_the_same_text_every_way():
+    import numpy as np
+    from honeyloop.questlog import Reader
+    page = np.full((120, 420, 3), 255, np.uint8)
+    cv2.putText(page, "Talk to Science Bear", (10, 60), 0, 1.0, (0, 0, 0), 2)
+    r = Reader()
+    assert "Science" in r(page)[0].text
+    assert "Science" in r.later(page).result()[0].text
+    assert "Science" in r.ocr(page)[0][0][1]

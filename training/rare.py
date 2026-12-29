@@ -4,6 +4,7 @@ photos: other players' in-game photos from the wiki, pasted on our held-out fram
 drawn : coins drawn by compose.py on held-out frames, every token type several times."""
 import argparse
 import json
+import urllib.parse
 from collections import defaultdict
 
 import cv2
@@ -12,27 +13,52 @@ import numpy as np
 from honeyloop.config import ROOT, load
 from honeyloop.detector import Detector, in_field
 from training import compose
+from training.art import API, fetch
 from training.train import split
 
 PHOTOS = ROOT / "data" / "photos"
-CLEAR = """A_Bitterberry_token_ A_blue_extract_token A_gifted_diamond_egg_token A_gingerbread_bear_token
-A_purple_potion_token A_super_smoothie_token A_tropical_drink_token A_turpentine_token AntPassToken
-Atomic_Treat_Token BeequipToken1 BeequipToken2 Bloomshakertoken BottleCapToken Box-O-Frogs_Token Coco_token
-Dupe_red_bomb_token Fireflies-glitter-token GiftedDiamondEgg_Token GiftedGoldEgg_Token GiftedSilverEgg_Token
-Goldeggtoken GumdropToken HoneysuckleToken Jelly_bean_token LoadedDice_token Marshbeetoken MoonCharmToken
-Night_Bell_Token Pineapple_Token Puppy_Bee_Token Rainbow_Sticker_Token Red_extract_token_bss Royaljellytoken
-ScratchToken SmoothDice_token StarEgg_Token Star_jelly_token Stinger_token Strawberry_token_
-Summon_frog_ability_token Sunflowerseedtoken TabbyLoveToken The_Happy_Token Tickettoken Ticket_Planter_Token
-Tornado_token Treat_token Vicious_bee_impale_token Whirligig_Token Digital_Bee`s_Duplicate_Token_MMM1
-Marshmallow_Bee_Token""".split()
+PHOTO_FILES = """A_Bitterberry_token_.jpg A_blue_extract_token..png A_gifted_diamond_egg_token.png
+A_gingerbread_bear_token.png A_purple_potion_token.png A_super_smoothie_token.png
+A_tropical_drink_token..png A_turpentine_token.png AntPassToken.png Atomic_Treat_Token.png
+BeequipToken1.png BeequipToken2.png Bloomshakertoken.png BottleCapToken.png Box-O-Frogs_Token.png Coco_token.png Dupe_red_bomb_token.png Fireflies-glitter-token.png
+GiftedDiamondEgg_Token.png GiftedGoldEgg_Token.png GiftedSilverEgg_Token.png Goldeggtoken.png
+GumdropToken.png HoneysuckleToken.png Jelly_bean_token.jpg LoadedDice_token.png
+Marshbeetoken.jpg MoonCharmToken.jpeg Night_Bell_Token.png Pineapple_Token.png
+Puppy_Bee_Token.png Rainbow_Sticker_Token.png Red_extract_token_bss.png Royaljellytoken.PNG
+ScratchToken.png SmoothDice_token.png StarEgg_Token.png Star_jelly_token.png Stinger_token.png
+Strawberry_token_.jpg Summon_frog_ability_token..png Sunflowerseedtoken.PNG TabbyLoveToken.png
+The_Happy_Token.png Ticket_Planter_Token.png Tickettoken.png Tornado_token.png Treat_token.png
+Vicious_bee_impale_token.jpg Whirligig_Token.png Digital_Bee`s_Duplicate_Token_MMM1.png
+Marshmallow_Bee_Token.png""".split()
+
+
+def stem(file):
+    return file.rsplit(".", 1)[0].strip(".")
+
+
+def download():
+    """The photos are other players' screenshots, so they stay on your PC and out of git."""
+    PHOTOS.mkdir(parents=True, exist_ok=True)
+    for file in PHOTO_FILES:
+        p = PHOTOS / (stem(file) + ".png")
+        if not p.exists():
+            q = urllib.parse.urlencode({"action": "query", "titles": "File:" + file,
+                                        "prop": "imageinfo", "iiprop": "url", "format": "json"})
+            try:
+                page = next(iter(json.loads(fetch(API + q))["query"]["pages"].values()))
+                url = page["imageinfo"][0]["url"]
+                data = fetch(url + ("&" if "?" in url else "?") + "format=original")
+                cv2.imwrite(str(p), cv2.imdecode(np.frombuffer(data, np.uint8), 1))
+            except Exception as e:  # one missing photo must not stop the rest
+                print(f"{file}: {e!r}")
 
 
 def photos(det, frames, tries=4):
     """Share of photos found, each on `tries` different backgrounds and sizes."""
     rng, hits = np.random.default_rng(5), {}
-    for name in CLEAR:
-        p = next((q for q in PHOTOS.glob("*.png") if q.stem.strip(".") == name.strip(".")), None)
-        if not p:
+    for name in map(stem, PHOTO_FILES):
+        p = PHOTOS / (name + ".png")
+        if not p.exists():
             continue
         crop, n = cv2.imread(str(p)), 0
         for size in np.linspace(60, 130, tries):
@@ -68,6 +94,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("model", nargs="?", default=str(ROOT / cfg["model"]))
     a = ap.parse_args()
+    download()
     _, held_out = split(ROOT / "data" / "raw")
     det = Detector(a.model, cfg["confidence"], cfg["imgsz"])
     p, d = photos(det, held_out), drawn(det, held_out)

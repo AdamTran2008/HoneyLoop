@@ -148,6 +148,16 @@ def bubble(img, rng, x, y):
     area[:] = np.clip(color * a[..., None] + area * (1 - a[..., None]), 0, 255)
 
 
+def number(img, rng, x, y):
+    """Another look-alike: the "+176" that floats up when pollen is collected. No label."""
+    text = "+" + str(int(10 ** rng.uniform(0, 3.3)))
+    size, x, y = rng.uniform(.5, 2.4), int(x), int(y)
+    color = [(255, 255, 255), (60, 90, 240), (240, 150, 70), (70, 200, 250)][int(rng.integers(4))]
+    thick = max(2, int(size * 3))
+    cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_DUPLEX, size, (25, 25, 25), thick * 2 + 1, cv2.LINE_AA)
+    cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_DUPLEX, size, color, thick, cv2.LINE_AA)
+
+
 def boxes(txt, w, h):
     out = []
     for line in txt.read_text().splitlines():
@@ -184,6 +194,10 @@ def make(frames, out, count, seed, per=(3, 7)):
             x, y = rng.uniform(.03, .97) * w, rng.uniform(.2, .85) * h
             if apart((x - 40, y - 40, x + 40, y + 40), old, gap=0):
                 bubble(img, rng, x, y)
+        for _ in range(rng.poisson(1.5)):  # drawn before the tokens, so never on top of one
+            x, y = rng.uniform(.05, .8) * w, rng.uniform(.25, .8) * h
+            if apart((x, y - 60, x + 200, y + 10), old, gap=0):
+                number(img, rng, x, y)
         for _ in range(int(rng.integers(*per))):
             if not order:
                 order = [tokens[i] for i in rng.permutation(len(tokens))]

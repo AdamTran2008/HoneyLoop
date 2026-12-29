@@ -2,8 +2,10 @@
 import difflib
 import json
 import re
-from pathlib import Path
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 from .jobs import MOBS
 from .quests import Objective, Quest, State
@@ -24,16 +26,34 @@ class Line:
 
 
 class Reader:
-    """OCR that runs on this computer; nothing is uploaded."""
+    """OCR that runs on this computer; nothing is uploaded. Reading a page takes over a second,
+    so `later` reads up to three pages at once while the caller goes on scrolling."""
+    WORKERS = 3
 
     def __init__(self):
-        from rapidocr_onnxruntime import RapidOCR
-        self.ocr = RapidOCR()
+        self.pool = ThreadPoolExecutor(self.WORKERS)
+        self.own = threading.local()  # each thread has its own reader: they can't be shared
 
-    def __call__(self, image):
-        found, _ = self.ocr(image)
+    def _find(self, image):
+        if not hasattr(self.own, "ocr"):
+            from rapidocr_onnxruntime import RapidOCR
+            self.own.ocr = RapidOCR(intra_op_num_threads=4, det_limit_type="max", det_limit_side_len=960)
+        return self.own.ocr(image)
+
+    def ocr(self, image):
+        """The raw result, with where each text is."""
+        return self.pool.submit(self._find, image).result()
+
+    def read(self, image):
+        found, _ = self._find(image)
         return sorted((Line(t, int(box[0][1]), int(box[2][1])) for box, t, _ in found or []),
                       key=lambda l: l.top)
+
+    def later(self, image):
+        return self.pool.submit(self.read, image)
+
+    def __call__(self, image):
+        return self.later(image).result()
 
 
 def number(text):

@@ -185,19 +185,22 @@ class Game:
         if self.menu("quest", True):
             top = self.offset_y(self.frame()) + 145
             self.scroll_up()
-            quiet = 0
+            quiet, waiting = 0, []
             for _ in range(30):
-                page = self.frame()[top:, :questlog.WIDTH]
-                quiet = 0 if log.add(self.reader(page), page.shape[0]) else quiet + 1
-                if quiet == 2:
+                page = self.frame()[top:, :questlog.WIDTH].copy()
+                waiting.append((self.reader.later(page), page.shape[0]))
+                for _ in range(6):  # 600 of about 840 pixels, so every box is seen whole once
+                    self.ctl.wheel(-1)
+                    self.wait(0.03)
+                self.wait(0.35)
+                while waiting and (waiting[0][0].done() or len(waiting) > self.reader.WORKERS):
+                    lines, height = waiting.pop(0)
+                    quiet = 0 if log.add(lines.result(), height) else quiet + 1
+                if quiet >= 2:
                     log.ended = True
                     break
                 if log.found_all(givers):
                     break
-                for _ in range(4):
-                    self.ctl.wheel(-1)
-                    self.wait(0.03)
-                self.wait(0.45)
             self.menu("quest", False)
         return log.result(givers)
 

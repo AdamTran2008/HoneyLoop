@@ -118,3 +118,16 @@ def test_settings_override_defaults(tmp_path):
     cfg["account"]["bees"] = 27
     save(cfg, settings=f)
     assert load(settings=f)["account"]["bees"] == 27
+
+
+def test_every_quest_giver_has_a_route():
+    from honeyloop import travel
+    from honeyloop.quests import GIVERS
+    for cannon in (False, True):
+        account = travel.Account(41, 2, 28.0, cannon)
+        for giver in GIVERS:
+            if giver in ("bucko", "riley") and not cannon:
+                continue
+            assert travel.plan("gtq", giver, account), giver
+    # Our own routes never use the cannon, whatever the setting says.
+    assert ["cannon"] not in travel.plan("gtq", "science", travel.Account(41, 2, 28.0, True))

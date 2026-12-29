@@ -17,6 +17,19 @@ FIELD_BEES = {"sunflower": 0, "dandelion": 0, "mushroom": 0, "blueflower": 0, "c
 OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b,
        ">=": lambda a, b: a >= b, "=": lambda a, b: a == b}
 
+# Natro has no route to these quest givers. Ours start at the end of the route to a field near
+# them, and use walls to line up again on the way.
+VIA = {
+    "mother": ("sunflower", [["walk", 16, ["d"]], ["tap", "rotright", 2], ["walk", 12, ["d"]],
+                             ["walk", 4, ["w"]]]),
+    "panda": ("bamboo", [["walk", 18, ["w"]], ["walk", 20, ["d"]], ["tap", "rotright", 4],
+                         ["walk", 26, ["w"]]]),  # up the ladder on the end of the hill
+    "science": ("stump", [["tap", "rotright", 4], ["walk", 22, ["w"]], ["tap", "rotleft", 2],
+                          ["walk", 20, ["w"]], ["walk", 10.5, ["s"]], ["walk", 5, ["d"]],
+                          ["walk", 38, ["w"]], ["walk", 1, ["s"]], ["walk", 7, ["d"]],
+                          ["walk", 4, ["w"]], ["walk", 4, ["d"]], ["walk", 2, ["w"]]]),
+}
+
 
 class RouteError(Exception):
     pass
@@ -55,6 +68,10 @@ def _flatten(ops, account):
 
 def plan(kind, place, account):
     """kind: gtf = to field, wf = field to hive, gtq = to quest giver."""
+    if kind == "gtq" and place in VIA:
+        field, rest = VIA[place]
+        # Always on foot: the cannon lands somewhere else in the field.
+        return plan("gtf", field, replace(account, red_cannon=False)) + rest
     route = DATA["routes"].get(kind, {}).get(key_of(place))
     if route is None:
         raise RouteError(f"no {kind} route for {place}")
