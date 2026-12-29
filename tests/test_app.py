@@ -173,3 +173,11 @@ def test_honey_rises_and_settles(qt):
     for _ in range(60):
         comb.flow(.05, False)
     assert abs(comb.level - 0.8) < 0.01
+
+
+def test_every_job_has_its_own_drawing(qt):
+    from honeyloop.jobs import JOBS
+    from honeyloop.ui.creatures import DRAWINGS, picture
+    assert set(JOBS) == set(DRAWINGS)
+    images = [picture(k, 58).toImage() for k in JOBS]
+    assert all(a != b for i, a in enumerate(images) for b in images[:i])

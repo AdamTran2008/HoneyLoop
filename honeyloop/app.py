@@ -17,6 +17,7 @@ from .jobs import JOBS, PLANTERS, Board
 from .quests import GIVERS, State
 from .travel import FIELD_BEES, key_of
 from .ui.art import BLUE, RARITY, RED, WHITE, Badge, Comb, Face, Patch
+from .ui.creatures import Creature, picture
 from .ui.pickers import Choice, FieldPicker, Hotbar, Tally, cell, tool
 from .ui.theme import BAD,  BG, FONT, GOOD, HONEY, INK, MUTED, RAISED, TEXT, WELL
 from .ui.widgets import (STYLE, Hexagon, Page, Stepper, Toggle, button,
@@ -34,17 +35,6 @@ SPRINKLERS = {"none": "I don't have one", "basic": "Basic Sprinkler", "silver": 
 BEES_NEEDED = {key_of(f): FIELD_BEES[key_of(f)] for f in FIELDS}
 PLANTER_COLOR = {"Paper": "#f7f2e4", "Ticket": "#ff9a3d", "Plastic": "#7fc4ff", "Candy": "#ff8fc0",
                  "Red Clay": "#f0625a", "Blue Clay": "#4fa8f6", "Tacky": "#d8b26a", "Pesticide": "#8fd36c"}
-JOB_LOOK = {  # icon and colour
-    "ladybug": ("bug", "#f0625a"), "rhino": ("bug", "#b98a5c"), "spider": ("spider", "#c9cfd6"),
-    "mantis": ("bug", "#8fd36c"), "scorpion": ("bug", "#e8825a"), "werewolf": ("paw", "#a3b4c4"),
-    "vicious": ("sting", "#4fa8f6"), "mondo": ("egg", "#ffe27a"), "commando": ("egg", "#8fb573"),
-    "tunnelbear": ("paw", "#b98a5c"), "clock": ("clock", "#ffc629"), "treat": ("gift", "#f7f2e4"),
-    "blueberry": ("drop", "#4fa8f6"), "strawberry": ("drop", "#f0625a"), "antpass": ("ticket", "#e8825a"),
-    "robopass": ("ticket", "#a3b4c4"), "blueboost": ("flower", "#4fa8f6"),
-    "redboost": ("flower", "#f0625a"), "mm_normal": ("cards", "#f7f2e4"), "mm_mega": ("cards", "#ffc629"),
-    "mm_extreme": ("cards", "#bda4ff"), "mm_winter": ("cards", "#a9d8f5")}
-
-
 TROUBLE = ("couldn't", "lost", "knocked", "not in the game", "error", "failed", "not_a_field")
 GOOD_NEWS = ("claimed", "killed", "complete", "handed in", "harvested", "back in the game", "collected")
 
@@ -173,10 +163,12 @@ class Window(QMainWindow):
             value = self.tiles[key] = label("–", "value")
             facts.addLayout(column(value, label(name, "muted"), spacing=0), i // 4, i % 4)
             facts.setColumnStretch(i % 4, 1)
-        self.next_rows = [(label("", "name"), label("", "badge")) for _ in range(4)]
+        self.next_rows = [(label(""), label("", "name"), label("", "badge")) for _ in range(4)]
+        for art, *_ in self.next_rows:
+            art.setFixedSize(26, 26)
         self.next_up = label("Nothing planned. Switch on what you want under Jobs.", "muted", wrap=True)
-        coming = card(label("Next up", "h3"), self.next_up, *(row(a, b, stretch=0) for a, b in self.next_rows))
-        coming.setMinimumWidth(190)
+        coming = card(label("Next up", "h3"), self.next_up, *(row(*r, stretch=1, spacing=8) for r in self.next_rows))
+        coming.setMinimumWidth(226)
         coming.layout().setSpacing(9)
         coming.layout().addStretch()
         self.log_box = QPlainTextEdit(readOnly=True, maximumBlockCount=1000)
@@ -418,15 +410,17 @@ class Window(QMainWindow):
         cfg = self.cfg["jobs"]
         every = f"Every {ago(job.every).replace(' 00 min', '')}." if job.key != "mondo" else ""
         due = self.dues[job.key] = label("", "badge")
-        image, color = JOB_LOOK.get(job.key, ("clock", HONEY))
-        badge = Badge(image, color, job.key in cfg["on"])
+        badge = Creature(job.key, job.key in cfg["on"])
         stop = Toggle(job.key in cfg["interrupt"], lambda v: self.choose("interrupt", job.key, v),
                       f"{job.label}: interrupt gathering")
         stop.setEnabled(job.key in cfg["on"])
         run = Toggle(job.key in cfg["on"], lambda v: (self.choose("on", job.key, v), stop.setEnabled(v),
                                                       badge.light(v)), job.label)
         about = label(f"{job.note} {every}".strip(), "muted", wrap=True)
-        box = card(row(badge, column(label(job.label, "name"), due, spacing=0), run, stretch=1), about,
+        title = column(label(job.label, "name"), due, spacing=2)
+        title.insertStretch(0, 1)
+        title.addStretch(1)
+        box = card(row(badge, title, run, stretch=1), about,
                    row(label("Interrupt gathering", "muted"), stop, stretch=0))
         box.layout().setSpacing(8)
         box.layout().setStretch(1, 1)
@@ -457,7 +451,7 @@ class Window(QMainWindow):
             else:
                 text, look = ("ready", "ready") if left == 0 else (f"in {ago(left)}", "badge")
                 if key in self.cfg["jobs"]["on"]:
-                    coming.append((left, job.label))
+                    coming.append((left, job.label, key))
             if badge.text() != text:
                 badge.setText(text)
                 badge.setObjectName(look)
@@ -465,11 +459,15 @@ class Window(QMainWindow):
                 badge.style().polish(badge)
         for g in self.board.planted.values():
             coming.append((max(0, g["ready"] - self.board.now()),
-                           f"{g['kind']} Planter in {NAMES.get(g['field'], g['field'])}"))
+                           f"{g['kind']} Planter", ""))
         coming = sorted(coming)[:4]
         self.next_up.setVisible(not coming)
-        for i, (name, when) in enumerate(self.next_rows):
-            left, text = coming[i] if i < len(coming) else (None, "")
+        for i, (art, name, when) in enumerate(self.next_rows):
+            left, text, key = coming[i] if i < len(coming) else (None, "", "")
+            if art.property("key") != (key or text):
+                art.setProperty("key", key or text)
+                art.setPixmap(picture(key, 26) if key else icon("pot", GOOD, 26))
+            art.setVisible(left is not None)
             name.setText(text)
             when.setText("" if left is None else "ready" if left == 0 else ago(left))
             name.setVisible(left is not None)
