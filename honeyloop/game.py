@@ -3,9 +3,11 @@ import re
 import threading
 import time
 
+import cv2
 import numpy as np
 
-from . import keys, questlog, vision, window
+from . import keys, questlog, stats, vision, window
+from .memory import Memory
 
 
 class Stop(Exception):
@@ -199,34 +201,159 @@ class Game:
             self.menu("quest", False)
         return log.result(givers)
 
-    def read_speed(self):
-        """Move speed from the System Menu, so nobody has to type it in. None if unread."""
-        speed = None
+    def read_stats(self, everything=False):
+        """Your stats from the System menu, as two separate readings: [{name: value}, ...].
+
+        The move speed is what we steer by, so its page is read twice, a moment apart.
+        """
         for _ in range(60):  # the stat includes haste, so let it run out first
             if not self.haste():
                 break
             self.wait(0.5)
+        seen, speeds = {}, []
         if self.menu("system", True):
             top = self.offset_y(self.frame()) + 145
             self.scroll_up()
-            for _ in range(12):
-                for b in questlog.blocks(self.reader(self.frame()[top:, :questlog.WIDTH])):
-                    text = b.text.lower()
-                    digits = [float(d) for d in re.findall(r"\d+(?:\.\d+)?", text)]
-                    if "movespeed" in text.replace(" ", "") and "bee" not in text and digits:
+            if not everything:  # the speed is far down: skip most of the way
+                self.scroll_down(18)
+            for _ in range(14):
+                page = self.read_page(top)
+                seen = {**page, **seen}
+                if "move_speed" in page:
+                    for _ in range(4):
                         # A bee may have given haste while we were scrolling.
-                        real = digits[0] / (1 + 0.1 * self.haste())
-                        speed = round(real, 1) if 10 <= real <= 80 else None
-                if speed:
-                    break
-                for _ in range(5):
-                    self.ctl.wheel(-1)
-                    self.wait(0.03)
-                self.wait(0.35)
+                        real = page.get("move_speed", 0) / (1 + 0.1 * self.haste())
+                        if real >= 10:
+                            speeds.append(round(real, 1))
+                        if len(speeds) == 2:
+                            break
+                        self.wait(0.4)
+                        page = self.read_page(top)
+                    if not everything or "attack" in seen:
+                        break
+                self.scroll_down(5)
             self.menu("system", False)
-        if speed:
-            self.speed = speed
-        return speed
+        seen.pop("move_speed", None)
+        return [{**seen, "move_speed": v} for v in speeds] or [seen]
+
+    def read_page(self, top):
+        page = self.frame()[top:, :questlog.WIDTH]
+        return stats.parse(b.text for b in questlog.blocks(self.reader(page)))
+
+    def scroll_down(self, notches):
+        for _ in range(notches):
+            self.ctl.wheel(-1)
+            self.wait(0.03)
+        self.wait(0.35)
+
+    def read_bees(self):
+        """How many bees you have, read twice from the Bee menu."""
+        out = []
+        if self.menu("bees", True):
+            top = self.offset_y(self.frame()) + 145
+            self.scroll_up()
+            for _ in range(2):
+                out.append({k: v for k, v in self.read_page(top).items() if k == "bees"})
+                self.wait(0.3)
+            self.menu("bees", False)
+        return out
+
+    # --- fighting, dispensers, hotbar -------------------------------------------------
+    def monsters(self, image):
+        return vision.health_bars(image)
+
+    def night(self, image):
+        return vision.night(image)
+
+    def banner(self, image):
+        """The text of the prompt at the top, such as "Use the Wealth Clock (22:41)"."""
+        y, mid = self.offset_y(image), image.shape[1] // 2
+        found, _ = self.reader.ocr(image[y + 30:y + 130, max(0, mid - 330):mid + 330])
+        return " ".join(t for _, t, _ in found or [])
+
+    def press_e(self):
+        """Use the thing in front of us. True, False if there is no prompt, or the seconds left
+        when it says it isn't ready yet."""
+        for _ in range(8):
+            image = self.frame()
+            if (left := stats.countdown(self.banner(image))) is not None:
+                return left
+            if vision.find(image[:image.shape[0] // 2], "e_button", 30) is not None:
+                self.tap("e")
+                self.wait(1.2)
+                return True
+            self.wait(0.25)
+        return False
+
+    def slot_count(self, slot):
+        """The little "x3" on a hotbar slot, or None if it can't be read."""
+        image = self.frame()
+        x, y, size = vision.hotbar_slot(image, slot)
+        crop = image[y - size // 2:y + size // 2 + 6, x - size // 2:x + size // 2]
+        crop = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        for line in self.reader(crop):
+            if m := re.search(r"[xX×]\s*([\dOo]+)", line.text):
+                return questlog.number(m[1])
+        return None
+
+    def answer(self, word):
+        """Click a button such as "Yes" or "No" in a question box. Returns the question's text,
+        or None when no such box is open."""
+        image = self.frame()
+        h, w = image.shape[:2]
+        x1, y1 = w // 2 - 260, h // 2 - 160
+        found, _ = self.reader.ocr(image[y1:y1 + 330, x1:x1 + 520])
+        for box, text, _ in found or []:
+            if re.sub(r"\W", "", text).lower() == word.lower():
+                self.mouse(x1 + int((box[0][0] + box[2][0]) / 2),
+                           y1 + int((box[0][1] + box[2][1]) / 2), click=True)
+                self.wait(0.5)
+                return " ".join(t for _, t, _ in found)
+        return None
+
+    def sprinkle(self, kind, slot):
+        """Place your sprinklers around where we stand. They must be 8 flowers apart."""
+        path = {"silver": ["w"], "golden": ["w", "a"], "diamond": ["w", "a", "s"]}.get(kind, [])
+        back = {"w": "s", "a": "d", "s": "w", "d": "a"}
+        self.jump_and_use(slot)
+        for key in path:
+            self.hold({key})
+            self.travel(4.6)
+            self.hold(())
+            self.jump_and_use(slot)
+        for key in reversed(path):
+            self.hold({back[key]})
+            self.travel(4.6)
+            self.hold(())
+
+    def jump_and_use(self, slot):
+        self.down("space")
+        self.wait(0.2)
+        self.tap(str(slot))
+        self.up("space")
+        self.wait(1.0)
+
+    def play_memory(self, tiles):
+        """Play one game of memory match. Returns the number of pairs found."""
+        self.wait(1.5)
+        image, memory = self.frame(), Memory(tiles)
+        spots = vision.board(image, tiles)
+
+        def card(i):
+            self.mouse(image.shape[1] // 2, image.shape[0] // 2 + 230)  # off the cards
+            x, y = spots[i]
+            return self.frame()[y - 28:y + 28, x - 28:x + 28].copy()
+        closed = [image[y - 28:y + 28, x - 28:x + 28].copy() for x, y in spots]
+        while (i := memory.choose()) is not None and memory.turns < 24:
+            self.mouse(*spots[i], click=True)
+            self.wait(0.7)
+            shown = card(i)
+            if np.abs(shown.astype(int) - closed[i]).mean() < 6:  # didn't turn: the game is over
+                break
+            if memory.show(i, shown) == "second":
+                self.wait(1.2)
+        self.wait(1.5)
+        return memory.pairs
 
     def claim_hive(self, skip=()):
         """From spawn, walk to a free hive and claim it. Returns its slot, or None."""
@@ -257,6 +384,30 @@ class Game:
             self.wait(0.12)
             self.hold(())
             self.wait(0.3)
+        return None
+
+    def measure_slot(self):
+        """Walk from our hive to the red cannon and work out our slot from the distance."""
+        self.hold({"w"})
+        self.travel(2.5)  # closer to the wall, we would get stuck on the neighbours' hives
+        self.hold({"d"})
+        gone, last = 0.0, time.perf_counter()
+        hop = last
+        try:
+            while gone < 62:
+                speed = self.speed * (1 + 0.1 * self.haste())
+                now = time.perf_counter()
+                gone += speed * (now - last) / 4
+                last = now
+                if self.prompt("bm_redcannon"):
+                    return vision.slot_from_tiles(gone)
+                if now - hop > 0.55:
+                    hop = now
+                    self.hold({"d", "space"})
+                    time.sleep(0.05)
+                    self.hold({"d"})
+        finally:
+            self.release()
         return None
 
     def find_cannon(self):

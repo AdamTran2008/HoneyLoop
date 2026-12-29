@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from dataclasses import dataclass
 
+from .jobs import MOBS
 from .quests import Objective, Quest, State
 from .travel import FIELD_BEES
 
@@ -62,6 +63,10 @@ def objective(text):
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
     m = re.search(r"pollen(?:fromthe(\w+))?$", body)
+    if re.match("(defeat|kill)", body):
+        mob = next((job for words, job in MOBS.items() if words in body), None)
+        # "Defeat 100 ants" and the like: we know it is a fight, but not one we can do.
+        return Objective("kill" if mob else "other", mob or body, finished)
     if not body.startswith("collect") or not m:
         return Objective("other", text[:(done or progress).start()].strip(), finished)
     place = m[1]

@@ -5,6 +5,7 @@ import pytest
 from honeyloop import hive, travel
 from honeyloop.config import load
 from honeyloop.engine import Engine
+from honeyloop.jobs import Board
 from honeyloop.quests import GiverPolicy, Objective, Quest, State, next_field
 from honeyloop.travel import FIELD_BEES, Account
 
@@ -154,6 +155,14 @@ class FakeGame(Keys):
         if k == "e" and self.home:
             self.bag = 0.0
 
+    speed = 20.0
+    def monsters(self, image): return []
+    def night(self, image): return None
+    def read_stats(self, everything=False): return [{"move_speed": 28.0}] * 2
+    def read_bees(self): return [{"bees": 41.0}] * 2
+    def measure_slot(self): return 2
+    def press_e(self): return True
+
     def talk(self):
         self.talks += 1
         self.home = False
@@ -172,7 +181,9 @@ def engine(game, **account):
         if state == "Gathering":
             game.field = detail
             game.visits.append(detail)
-    return Engine(game, cfg, clock=lambda: game.time, log=lambda *_: None, status=status)
+    cfg["auto"].update(bees=False, move_speed=False)  # the stats have their own tests
+    return Engine(game, cfg, clock=lambda: game.time, log=lambda *_: None, status=status,
+                  board=Board(cfg, file=None, now=lambda: game.time))
 
 
 def play(e, cycles):

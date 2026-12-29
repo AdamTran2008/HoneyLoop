@@ -10,9 +10,33 @@ bees = 10
 move_speed = 20.0      # from the in-game stats, without haste
 red_cannon = false     # leave off until the account can really use it
 
+[auto]                 # read these from the game; off = keep the number typed above
+move_speed = true
+bees = true
+hive_slot = true
+check_minutes = 10     # how often to look again while running
+
 [quests]
-givers = ["brown", "black"]   # brown, black, bucko, riley, polar
+givers = ["black", "brown"]   # in order of priority; see quests.GIVERS for all of them
 check_minutes = 4
+kill = true            # go and fight the bugs that a quest asks for
+
+[jobs]                 # see jobs.py for every name
+on = []                # what to do whenever it is ready
+interrupt = []         # these also stop gathering; the others wait for the next trip home
+respawn_bonus = 0      # % faster monster respawn, e.g. 15 with a gifted Vicious Bee
+
+[sprinkler]
+kind = "none"          # none, basic, silver, golden, diamond, supreme
+slot = 1               # hotbar slot it is on
+
+[planters]             # hotbar slot -> planter and the fields it takes turns in
+on = false
+interrupt = true
+slots = []             # e.g. [{slot = 5, kind = "Candy", fields = ["Clover", "Dandelion"]}]
+
+[hotbar]               # items to use while gathering
+uses = []              # e.g. [{slot = 3, minutes = 10}]
 
 [plan]                 # fields to farm in turn when no quest needs anything
 fields = [["Sunflower", 15], ["Dandelion", 15]]

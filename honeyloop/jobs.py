@@ -1,0 +1,215 @@
+"""Everything besides farming: bugs, bosses, dispensers, memory match and planters.
+
+Pure decisions, no screen access. A job is due when it is switched on (or a quest needs it),
+your bees can reach it, and its timer has run out. Timers are saved, so a restart doesn't make
+HoneyLoop repeat what it did ten minutes ago.
+"""
+import json
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .config import ROOT
+from .quests import State
+from .travel import FIELD_BEES, key_of
+
+STATE = ROOT / "state.json"
+MIN, HOUR = 60, 3600
+
+
+@dataclass(frozen=True)
+class Job:
+    key: str
+    label: str
+    group: str             # bugs / bosses / collect / memory
+    every: int             # seconds until it is ready again
+    kind: str              # kill / press / memory / vicious
+    stops: tuple           # (route kind, place) pairs, one trip each
+    bees: int = 0
+    note: str = ""
+    limit: int = 60        # seconds to fight at most
+    night: bool = False
+    first_minutes: int = 0  # only in the first minutes of each hour
+
+
+def _bug(key, label, every, fields, limit=60):
+    return Job(key, label, "bugs", every, "kill", tuple(("gtf", f) for f in fields),
+               min(FIELD_BEES[f] for f in fields), limit=limit)
+
+
+JOBS = {j.key: j for j in (
+    _bug("ladybug", "Ladybugs", 5 * MIN, ("strawberry", "clover", "mushroom")),
+    _bug("rhino", "Rhino Beetles", 5 * MIN, ("blueflower", "clover", "bamboo", "pineapple")),
+    _bug("spider", "Spider", 30 * MIN, ("spider",)),
+    _bug("mantis", "Mantises", 20 * MIN, ("pineapple", "pinetree")),
+    _bug("scorpion", "Scorpions", 20 * MIN, ("rose",)),
+    _bug("werewolf", "Werewolf", 60 * MIN, ("pumpkin",), 90),
+    Job("vicious", "Vicious Bee", "bosses", 10 * MIN, "vicious",
+        tuple(("gtf", f) for f in ("clover", "spider", "cactus", "rose", "mountaintop", "pepper")),
+        note="Searches its fields at night, when it is most likely to be out.", limit=300, night=True),
+    Job("mondo", "Mondo Chick", "bosses", HOUR, "kill", (("gtf", "mountaintop"),), 25,
+        note="Appears at the start of every hour.", limit=900, first_minutes=12),
+    Job("commando", "Commando Chick", "bosses", 30 * MIN, "kill", (("gtm", "commando"),), 0,
+        note="The egg chick in the hideout next to Brown Bear.", limit=300),
+    Job("tunnelbear", "Tunnel Bear", "bosses", 48 * HOUR, "kill", (("gtm", "tunnelbear"),), 10,
+        note="One hit from it is a knock-out. Worth it with strong bees.", limit=240),
+    Job("clock", "Wealth Clock", "collect", HOUR, "press", (("gtc", "clock"),)),
+    Job("treat", "Treat Dispenser", "collect", HOUR, "press", (("gtc", "treatdis"),),
+        note="Needs the Roblox group."),
+    Job("blueberry", "Blueberry Dispenser", "collect", 4 * HOUR, "press", (("gtc", "blueberrydis"),)),
+    Job("strawberry", "Strawberry Dispenser", "collect", 4 * HOUR, "press", (("gtc", "strawberrydis"),), 5),
+    Job("antpass", "Ant Pass", "collect", 2 * HOUR, "press", (("gtc", "antpass"),)),
+    Job("robopass", "Robo Pass", "collect", 22 * HOUR, "press", (("gtc", "robopass"),), 15),
+    Job("blueboost", "Blue Field Booster", "collect", 45 * MIN, "press", (("gtb", "blue"),)),
+    Job("redboost", "Red Field Booster", "collect", 45 * MIN, "press", (("gtb", "red"),)),
+    Job("mm_normal", "Memory Match", "memory", 2 * HOUR, "memory", (("gtc", "normalmm"),),
+        note="Costs 25,000 honey."),
+    Job("mm_mega", "Mega Memory Match", "memory", 4 * HOUR, "memory", (("gtc", "megamm"),),
+        note="Costs 500,000 honey. Needs 15 badges."),
+    Job("mm_extreme", "Extreme Memory Match", "memory", 8 * HOUR, "memory", (("gtc", "extrememm"),), 35,
+        note="Costs 25 million honey."),
+    Job("mm_winter", "Winter Memory Match", "memory", 4 * HOUR, "memory", (("gtc", "wintermm"),), 15,
+        note="Only during Beesmas. Costs 100 snowflakes."),
+)}
+MONSTERS = {k for k, j in JOBS.items() if j.kind == "kill"}
+# How a quest names them -> job
+MOBS = {"ladybug": "ladybug", "rhino": "rhino", "spider": "spider", "mantis": "mantis",
+        "scorpion": "scorpion", "werewol": "werewolf", "tunnelbear": "tunnelbear",
+        "mondo": "mondo", "commando": "commando", "viciousbee": "vicious"}
+
+# Hours to grow fully, without field or nectar bonuses.
+PLANTERS = {"Paper": 1, "Ticket": 2, "Sticker": 3, "Festive": 4, "Plastic": 2, "Candy": 4,
+            "Red Clay": 6, "Blue Clay": 6, "Tacky": 8, "Pesticide": 10, "Heat-Treated": 12,
+            "Hydroponic": 12, "Petal": 14, "Planter Of Plenty": 16}
+
+
+@dataclass(frozen=True)
+class Task:
+    """One trip that is ready now."""
+    job: Job
+    stops: tuple
+    slot: dict = None      # planters only
+
+
+def wanted_kills(quests):
+    """Jobs whose monsters an active quest still asks for, most important giver first."""
+    out = []
+    for q in quests:
+        if q.state is State.ACTIVE:
+            out += [o.target for o in q.objectives
+                    if o.action == "kill" and not o.done and o.target not in out]
+    return out
+
+
+class Board:
+    """The timers, and what is due."""
+    RETRY = 10 * MIN
+
+    def __init__(self, cfg, file=STATE, now=time.time):
+        self.cfg, self.file, self.now = cfg, Path(file) if file else None, now
+        self.done, self.planted = {}, {}
+        self.misses = {}       # failures in a row this session
+        try:
+            saved = json.loads(self.file.read_text("utf-8")) if self.file else {}
+            self.done = {k: float(v) for k, v in saved.get("done", {}).items()}
+            self.planted = dict(saved.get("planted", {}))
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def save(self):
+        if self.file:
+            temp = self.file.with_suffix(".tmp")
+            temp.write_text(json.dumps({"done": self.done, "planted": self.planted}, indent=1), "utf-8")
+            temp.replace(self.file)
+
+    # --- timers -----------------------------------------------------------------------
+    def every(self, job):
+        bonus = self.cfg["jobs"]["respawn_bonus"] if job.key in MONSTERS and job.key != "mondo" else 0
+        return job.every * (1 - bonus / 100)
+
+    def ready_in(self, job, place=None):
+        """Seconds until it can be done again; 0 = now. Bugs have one timer for each field."""
+        last = self.done.get(f"{job.key}:{place}" if place else job.key)
+        return max(0.0, last + self.every(job) - self.now()) if last is not None else 0.0
+
+    def stamp(self, job, place=None, ok=True):
+        """ok=False: it wasn't there or couldn't be reached, so look again a bit later."""
+        key = (job.key, place)
+        self.misses[key] = 0 if ok else self.misses.get(key, 0) + 1
+        # After three failures in a row, stop spending trips on it until its normal time.
+        wait = 0 if ok or self.misses[key] >= 3 else self.every(job) - min(self.every(job), self.RETRY)
+        self.done[f"{job.key}:{place}" if place else job.key] = self.now() - wait
+        self.save()
+
+    def ready_at(self, job, seconds):
+        """The game itself told us how long it still takes."""
+        self.done[job.key] = self.now() - self.every(job) + seconds
+        self.misses.pop((job.key, None), None)
+        self.save()
+
+    # --- what to do -------------------------------------------------------------------
+    def due(self, account, quests=(), night=None, interrupting=False):
+        """Ready tasks, quest kills first. interrupting: only what may stop gathering."""
+        cfg, out = self.cfg["jobs"], []
+        kills = wanted_kills(quests) if self.cfg["quests"]["kill"] else []
+        keys = kills + [k for k in JOBS if k in cfg["on"] and k not in kills]
+        for key in keys:
+            job = JOBS.get(key)
+            if job is None or account.bees < job.bees:
+                continue
+            if interrupting and key not in cfg["interrupt"]:
+                continue
+            if job.night and not night:
+                continue
+            if job.first_minutes and self.now() % HOUR > job.first_minutes * MIN:
+                continue
+            each = job.group == "bugs"
+            stops = tuple(s for s in job.stops if account.bees >= FIELD_BEES.get(s[1], 0)
+                          and self.ready_in(job, s[1] if each else None) == 0)
+            if stops:
+                out.append(Task(job, stops))
+        return out + self.planters(account, interrupting)
+
+    # --- planters ---------------------------------------------------------------------
+    def planters(self, account, interrupting=False):
+        p, out = self.cfg["planters"], []
+        if not p["on"] or interrupting and not p["interrupt"]:
+            return out
+        for s in p["slots"]:
+            fields = [key_of(f) for f in s["fields"]
+                      if account.bees >= FIELD_BEES.get(key_of(f), 999)]
+            grown = self.planted.get(str(s["slot"]))
+            if grown:
+                if self.now() >= grown["ready"]:
+                    out.append(Task(HARVEST, (("gtp", grown["field"]),), s))
+            elif fields and self.now() >= self.done.get(f"plant:{s['slot']}", 0):
+                used = {g["field"] for g in self.planted.values()}
+                free = [f for f in fields if f not in used]
+                if free:
+                    turn = int(self.done.get(f"turn:{s['slot']}", 0))
+                    out.append(Task(PLANT, (("gtp", free[turn % len(free)]),), s))
+        return out
+
+    def placed(self, slot, field):
+        hours = PLANTERS.get(slot["kind"], 4)
+        self.planted[str(slot["slot"])] = {"field": field, "kind": slot["kind"],
+                                           "ready": self.now() + hours * HOUR}
+        self.done[f"turn:{slot['slot']}"] = self.done.get(f"turn:{slot['slot']}", 0) + 1
+        self.save()
+
+    def harvested(self, slot):
+        self.planted.pop(str(slot["slot"]), None)
+        self.save()
+
+    def later(self, slot, seconds):
+        """Not grown yet, or no planter to place: come back in a while."""
+        key = str(slot["slot"])
+        if key in self.planted:
+            self.planted[key]["ready"] = self.now() + seconds
+        else:
+            self.done[f"plant:{key}"] = self.now() + seconds
+        self.save()
+
+
+PLANT = Job("plant", "Place planter", "planters", 0, "plant", ())
+HARVEST = Job("harvest", "Harvest planter", "planters", 0, "harvest", ())

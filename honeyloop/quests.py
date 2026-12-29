@@ -10,6 +10,19 @@ from enum import Enum
 from .travel import FIELD_BEES, key_of, reachable
 
 
+# name -> (label, colour, what to expect)
+GIVERS = {
+    "black": ("Black Bear", "#4b4e57", "Pollen quests. Good from the very start."),
+    "mother": ("Mother Bear", "#b9855a", "Treats and bee levels. Feeding bees is up to you."),
+    "brown": ("Brown Bear", "#8a5a36", "Pollen from one to four fields. Repeats forever."),
+    "panda": ("Panda Bear", "#e8e8ea", "Bug kills, then ants. HoneyLoop does the bugs."),
+    "science": ("Science Bear", "#6fb7d9", "Pollen and tokens. Needs 10 bees."),
+    "polar": ("Polar Bear", "#a9d8f5", "Pollen and bug kills. Repeats forever."),
+    "bucko": ("Bucko Bee", "#4c8dff", "Blue fields and bugs. Needs his translator."),
+    "riley": ("Riley Bee", "#e5484d", "Red fields and bugs. Needs his translator."),
+}
+
+
 class State(Enum):
     ACTIVE = "active"          # accepted; some objectives may already be done
     COMPLETE = "complete"      # every objective done, hand it in
@@ -87,11 +100,16 @@ def field_work(quests, account, blocked=()):
     return work
 
 
-def next_field(quests, account, current=None, default="sunflower", blocked=()):
-    """Stay until everything this field can progress is done, then take the busiest one."""
+def next_field(quests, account, current=None, default="sunflower", blocked=(), order=()):
+    """Stay until everything this field can progress is done. Then the most important giver
+    (first in `order`) picks, and takes the field that helps the most quests at once."""
     work = field_work(quests, account, blocked)
     if current and work[key_of(current)]:
         return key_of(current)
+    for giver in order:
+        mine = field_work([q for q in quests if q.giver == giver], account, blocked)
+        if mine:
+            return max(mine, key=lambda f: (work[f], mine[f], FIELD_BEES[f]))
     if work:
         return max(work, key=lambda f: (work[f], FIELD_BEES[f]))
     default = key_of(default)

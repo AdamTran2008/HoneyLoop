@@ -14,7 +14,9 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "honeyloop" / "data"
 KEY = {"fwdkey": "w", "backkey": "s", "leftkey": "a", "rightkey": "d", "sc_space": "space",
        "sc_e": "e", "space": "space", "e": "e", "rotleft": "rotleft", "rotright": "rotright",
-       "w": "w", "a": "a", "s": "s", "d": "d"}
+       "w": "w", "a": "a", "s": "s", "d": "d",
+       # looking up or down and zooming doesn't change where a route leads
+       "rotup": "", "rotdown": "", "zoomin": "", "zoomout": ""}
 
 
 class Unsupported(Exception):
@@ -47,13 +49,15 @@ def statement(line):
             key, arg = KEY.get(t[1].lower()), (t[2] or "1").lower()
             if key is None:
                 raise Unsupported(line)
+            if not key:
+                continue
             if arg in ("up", "down"):
                 ops.append([arg, key])
             elif arg.isdigit():
                 ops.append(["tap", key, int(arg)])
             else:
                 raise Unsupported(line)
-        if text[end:].strip() or not ops:
+        if text[end:].strip() or not end:
             raise Unsupported(line)
         return ops
     raise Unsupported(line)
@@ -154,9 +158,10 @@ def parse_route(source):
 
 def main(root):
     routes, skipped = {}, {}
-    for f in sorted((root / "paths").glob("*.ahk")):
+    ours = Path(__file__).parent / "routes"
+    for f in sorted((root / "paths").glob("*.ahk")) + sorted(ours.glob("*.ahk")):
         kind, _, place = f.stem.partition("-")
-        if kind not in ("gtf", "wf", "gtq", "gtc", "gtb"):
+        if kind not in ("gtf", "wf", "gtq", "gtc", "gtb", "gtp", "gtm"):
             continue
         try:
             routes.setdefault(kind, {})[place.lower()] = parse_route(f.read_text("utf-8-sig"))

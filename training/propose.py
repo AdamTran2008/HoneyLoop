@@ -2,6 +2,9 @@
 
     python -m training.propose make --model starter.pt --every 4   -> sheets of numbered crops
     python -m training.propose accept --reject 3,17,40-44          -> writes the label files
+
+With `make --extra`, frames that have labels are searched for tokens the labels missed, and
+`accept` adds the good ones.
 """
 import argparse
 import json
@@ -10,12 +13,14 @@ import cv2
 import numpy as np
 
 from honeyloop.config import ROOT
+from training.compose import apart
+from training.compose import boxes as labelled
 
 OUT = ROOT / "data" / "review"
 CELL, COLS, ROWS = 96, 18, 9
 
 
-def make(model, every, conf, imgsz, sessions):
+def make(model, every, conf, imgsz, sessions, extra=False):
     from ultralytics import YOLO
     net = YOLO(model)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -26,16 +31,19 @@ def make(model, every, conf, imgsz, sessions):
         if sessions and session.name not in sessions:
             continue
         todo = [p for i, p in enumerate(sorted(session.glob("*.jpg")))
-                if i % every == 0 and not p.with_suffix(".txt").exists()]
+                if i % every == 0 and p.with_suffix(".txt").exists() == extra]
         for path in todo:
             image = cv2.imread(str(path))
             h, w = image.shape[:2]
             boxes = net.predict(image, conf=conf, iou=0.5, imgsz=imgsz, verbose=False)[0].boxes
-            entry = {"image": str(path), "boxes": []}
+            entry = {"image": str(path), "boxes": [], "add": extra}
+            known = labelled(path.with_suffix(".txt"), w, h) if extra else []
             for b in boxes.xyxy.tolist():
                 x1, y1, x2, y2 = (int(round(v)) for v in b)
                 # The top bar, menus and hotbar never contain tokens.
                 if y1 < h * 0.17 or (y2 > h * 0.89 and w * 0.36 < (x1 + x2) / 2 < w * 0.71):
+                    continue
+                if not apart((x1, y1, x2, y2), known, gap=0.4):
                     continue
                 pad = 6
                 crop = image[max(0, y1 - pad):y2 + pad, max(0, x1 - pad):x2 + pad]
@@ -69,7 +77,7 @@ def accept(reject):
     for e in json.loads((OUT / "items.json").read_text()):
         good = [b[1:] for b in e["boxes"] if b[0] not in bad]
         kept += len(good)
-        with open(e["image"].rsplit(".", 1)[0] + ".txt", "w") as f:
+        with open(e["image"].rsplit(".", 1)[0] + ".txt", "a" if e.get("add") else "w") as f:
             f.writelines("0 " + " ".join(f"{v:.6f}" for v in b) + "\n" for b in good)
     print("kept", kept, "rejected", len(bad))
 
@@ -82,9 +90,10 @@ if __name__ == "__main__":
     ap.add_argument("--conf", type=float, default=0.3)
     ap.add_argument("--imgsz", type=int, default=960)
     ap.add_argument("--sessions", nargs="*")
+    ap.add_argument("--extra", action="store_true")
     ap.add_argument("--reject", default="")
     a = ap.parse_args()
     if a.action == "make":
-        make(a.model, a.every, a.conf, a.imgsz, a.sessions)
+        make(a.model, a.every, a.conf, a.imgsz, a.sessions, a.extra)
     else:
         accept(a.reject)

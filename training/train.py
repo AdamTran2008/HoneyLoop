@@ -7,6 +7,10 @@ from pathlib import Path
 from honeyloop.config import ROOT, load
 
 
+# Always scored on these, never trained on, so every round is measured on the same recordings.
+HELD_OUT = ("run3", "sunflower-1")
+
+
 def split(raw):
     """Hold out whole sessions. Neighbouring frames look almost identical, so a random
     split would leak training images into validation and report a falsely high score."""
@@ -17,6 +21,9 @@ def split(raw):
     if not sessions:
         raise SystemExit("No labelled images. Run collect, then label.")
     names = sorted(sessions)
+    if set(HELD_OUT) < set(names):
+        return ([p for n in names if n not in HELD_OUT for p in sessions[n]],
+                [p for n in HELD_OUT for p in sessions[n]])
     if len(names) > 1:
         k = max(1, round(len(names) * 0.2))
         return ([p for n in names[:-k] for p in sessions[n]],
@@ -29,11 +36,15 @@ def split(raw):
     return only[:cut], only[cut:]
 
 
-def train(raw, classes, out, epochs, imgsz=640, batch=4, runs=ROOT / "runs"):
+def train(raw, classes, out, epochs, imgsz=640, batch=4, runs=ROOT / "runs", drawn=None,
+          start="yolo11n.pt"):
     import torch
     from ultralytics import YOLO, settings
     settings.update({"sync": False})  # no usage analytics
     tr, va = split(raw)
+    extra = sorted(Path(drawn).glob("*.jpg")) if drawn else []
+    # Real frames count three times when mixed with drawn ones; validation stays real only.
+    tr = tr * 3 + extra if extra else tr
     for img in tr + va:  # the trainer would silently drop these
         ids = {int(line.split()[0]) for line in img.with_suffix(".txt").read_text().splitlines()}
         if ids and max(ids) >= len(classes):
@@ -47,8 +58,8 @@ def train(raw, classes, out, epochs, imgsz=640, batch=4, runs=ROOT / "runs"):
     data = runs / "data.yaml"
     data.write_text(json.dumps({"path": runs.resolve().as_posix(), "train": "train.txt",
                                 "val": "val.txt", "names": dict(enumerate(classes))}))
-    print(f"{len(tr)} training / {len(va)} validation images")
-    model = YOLO("yolo11n.pt")  # small model pretrained on COCO = transfer learning
+    print(f"{len(tr)} training ({len(extra)} drawn) / {len(va)} validation images")
+    model = YOLO(str(start))  # yolo11n is pretrained on COCO = transfer learning
     # Token colour and icon carry the meaning, so barely shift hue and keep the shapes round.
     model.train(data=str(data), epochs=epochs, imgsz=imgsz, batch=batch, workers=2,
                 device=0 if torch.cuda.is_available() else "cpu", project=str(runs.resolve()),
@@ -71,9 +82,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--batch", type=int, default=4, help="lower this if the GPU runs out of memory")
+    ap.add_argument("--drawn", action="store_true", help="add the frames from training.compose")
+    ap.add_argument("--start", default="yolo11n.pt", help="continue from this model")
+    ap.add_argument("--out", default=str(ROOT / cfg["detect"]["model"]))
     a = ap.parse_args()
-    train(ROOT / "data" / "raw", cfg["classes"], ROOT / cfg["detect"]["model"],
-          a.epochs, cfg["detect"]["imgsz"], a.batch)
+    train(ROOT / "data" / "raw", cfg["classes"], a.out, a.epochs, cfg["detect"]["imgsz"], a.batch,
+          drawn=ROOT / "data" / "drawn" if a.drawn else None, start=a.start)
 
 
 if __name__ == "__main__":

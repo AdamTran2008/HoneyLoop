@@ -3,338 +3,448 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox,
-                               QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
-                               QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QPalette, QPixmap
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout,
+                               QInputDialog, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
-from . import hive, keys
-from .config import load, save
+from . import config, hive, keys
+from .jobs import JOBS, PLANTERS, Board
+from .quests import GIVERS
 from .travel import FIELD_BEES, key_of
+from .ui.widgets import (GOOD, HONEY, MUTED, STYLE, Hexagon, Page, Ring, Stepper, Toggle, button,
+                         card, column, combo, icon, label, row, setting)
 
 FIELDS = ["Sunflower", "Dandelion", "Mushroom", "Blue Flower", "Clover", "Bamboo", "Spider",
           "Strawberry", "Pineapple", "Stump", "Cactus", "Pumpkin", "Pine Tree", "Rose",
           "Mountain Top", "Pepper", "Coconut"]
+NAMES = {key_of(f): f for f in FIELDS}
 FIELD_COLOR = {"Mushroom": "#e5484d", "Strawberry": "#e5484d", "Rose": "#e5484d",
                "Pepper": "#e5484d", "Blue Flower": "#4c8dff", "Bamboo": "#4c8dff",
                "Pine Tree": "#4c8dff", "Stump": "#4c8dff"}
-HONEY = "#f5b301"
-STYLE = """
-* { font-family: 'Segoe UI'; font-size: 14px; color: #ececec; }
-QMainWindow, #page, QScrollArea, QScrollArea > QWidget > QWidget { background: #1e1f22; }
-#tabs { background: #17181a; }
-#tabs QPushButton { border: none; padding: 14px 20px; font-size: 15px; color: #a9abb0; }
-#tabs QPushButton:hover { color: white; }
-#tabs QPushButton:checked { color: white; background: #1e1f22; border-top: 2px solid #f5b301; }
-#rail { background: #1a1b1e; }
-#rail QPushButton { border-radius: 26px; min-width: 52px; max-width: 52px; min-height: 52px;
-    max-height: 52px; background: #26272b; font-size: 20px; }
-#rail QPushButton:hover { background: #34363b; }
-#rail QPushButton:checked { background: #4a4d54; border: 1px solid #6a6d75; }
-#card { background: #26272b; border-radius: 10px; }
-#muted { color: #9a9ca3; } #title { font-size: 18px; font-weight: 600; }
-#bar { background: #17181a; } #cell { background: #26272b; border-radius: 6px; }
-QLineEdit, QPlainTextEdit { background: #17181a; border: 1px solid #3a3c42;
-    border-radius: 6px; padding: 6px; }
-QComboBox, QSpinBox, QDoubleSpinBox { min-height: 30px; min-width: 84px; }
-QComboBox QAbstractItemView { background: #17181a; selection-background-color: #4a4d54; }
-#primary, #ghost { border-radius: 6px; padding: 10px 16px; font-weight: 600; border: none; }
-#primary { background: #f5b301; color: #1b1300; } #primary:hover { background: #ffc527; }
-#primary:disabled { background: #3a3425; color: #8d7a45; }
-#ghost { background: #34363b; } #ghost:hover { background: #42454b; }
-#ghost:disabled { color: #6d6f75; background: #26272b; }
-QSlider::groove:horizontal { height: 8px; background: #17181a; border-radius: 4px; }
-QSlider::sub-page:horizontal { background: #f5b301; border-radius: 4px; }
-QSlider::handle:horizontal { width: 16px; margin: -5px 0; border-radius: 8px; background: white; }
-QScrollBar:vertical { background: transparent; width: 8px; }
-QScrollBar::handle:vertical { background: #4a4d54; border-radius: 4px; }
-"""
+SPRINKLERS = {"none": "I don't have one", "basic": "Basic Sprinkler", "silver": "Silver Soakers",
+              "golden": "Golden Gushers", "diamond": "Diamond Drenchers",
+              "supreme": "Supreme Saturator"}
 
 
-def label(text, name=None, wrap=False):
-    w = QLabel(text)
-    if name:
-        w.setObjectName(name)
-    w.setWordWrap(wrap)
-    return w
-
-
-def button(text, slot, name="ghost"):
-    b = QPushButton(text)
-    b.setObjectName(name)
-    b.setCursor(Qt.PointingHandCursor)
-    b.clicked.connect(lambda: slot())
-    return b
-
-
-def row(*widgets, stretch=None):
-    box = QHBoxLayout()
-    box.setSpacing(12)
-    for i, w in enumerate(widgets):
-        box.addWidget(w, 1 if i == stretch else 0)
-    return box
-
-
-def card(*items):
-    f = QFrame(objectName="card")
-    box = QVBoxLayout(f)
-    box.setContentsMargins(18, 14, 18, 14)
-    box.setSpacing(10)
-    for i in items:
-        box.addWidget(i) if isinstance(i, QWidget) else box.addLayout(i)
-    return f
-
-
-def setting(title, help_text, widget):
-    text = QVBoxLayout()
-    text.setSpacing(1)
-    text.addWidget(label(title))
-    if help_text:
-        text.addWidget(label(help_text, "muted", wrap=True))
-    box = QHBoxLayout()
-    box.addLayout(text, 1)
-    box.addWidget(widget)
-    return box
-
-
-class Ring(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.setFixedSize(48, 48)
-        self.value = 0.0
-
-    def set(self, value):
-        self.value = max(0.0, min(1.0, value))
-        self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        area = QRectF(5, 5, 38, 38)
-        p.setPen(QPen(QColor("#3f4147"), 7))
-        p.drawEllipse(area)
-        p.setPen(QPen(QColor(HONEY), 7, Qt.SolidLine, Qt.FlatCap))
-        p.drawArc(area, 90 * 16, int(-360 * 16 * self.value))
-
-
-class Page(QWidget):
-    """A tab: round section buttons on the left, that section's cards on the right."""
-
-    def __init__(self):
-        super().__init__()
-        box = QHBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(0)
-        rail = QFrame(objectName="rail")
-        rail.setFixedWidth(80)
-        self.rail = QVBoxLayout(rail)
-        self.rail.setContentsMargins(14, 16, 14, 16)
-        self.rail.setSpacing(12)
-        self.rail.addStretch()
-        self.group, self.stack = QButtonGroup(self), QStackedWidget()
-        box.addWidget(rail)
-        box.addWidget(self.stack, 1)
-
-    def section(self, icon, tip, *items):
-        inner = QWidget(objectName="page")
-        lay = QVBoxLayout(inner)
-        lay.setContentsMargins(18, 16, 18, 16)
-        lay.setSpacing(10)
-        lay.addWidget(label(tip, "title"))
-        for i in items:
-            lay.addWidget(i)
-        lay.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setWidget(inner)
-        index = self.stack.addWidget(scroll)
-        b = QPushButton(icon, checkable=True, toolTip=tip)
-        b.setAccessibleName(tip)
-        b.setChecked(index == 0)
-        b.clicked.connect(lambda: self.stack.setCurrentIndex(index))
-        self.group.addButton(b)
-        self.rail.insertWidget(index, b)
-        return lay
+def ago(seconds):
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min"
+    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
 
 
 class Bridge(QObject):
     """Carries messages from the macro thread to the window safely."""
     log = Signal(str)
     status = Signal(str, str)
+    stats = Signal(dict)
     ended = Signal(str)
     claimed = Signal(int)
 
 
 class Window(QMainWindow):
-    def __init__(self, cfg=None):
+    def __init__(self, cfg=None, board=None):
         super().__init__()
-        self.cfg, self.game, self.thread = cfg or load(), None, None
-        self.gathering, self.was = None, {}
+        self.cfg, self.game, self.thread = cfg or config.load(), None, None
+        self.board = board or Board(self.cfg)
+        self.gathering, self.was, self.stats, self.lines = None, {}, {}, []
+        self.started, self.trips, self.state = None, 0, ("Ready", "Press Start when you are in the game.")
         self.bridge = Bridge()
         self.bridge.log.connect(self.add_log)
         self.bridge.status.connect(self.set_status)
+        self.bridge.stats.connect(self.show_stats)
         self.bridge.ended.connect(self.ended)
-        self.bridge.claimed.connect(lambda n: self.slot.setValue(n))
+        self.bridge.claimed.connect(self.claimed)
         self.setWindowTitle("HoneyLoop")
-        self.resize(940, 680)
-        root = QWidget(objectName="page")
-        self.setCentralWidget(root)
-        box = QVBoxLayout(root)
-        box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(0)
-        tabs = QFrame(objectName="tabs")
-        self.tabs = QHBoxLayout(tabs)
-        self.tabs.setContentsMargins(0, 0, 0, 0)
-        self.tabs.setSpacing(0)
-        self.tab_group, self.pages = QButtonGroup(self), QStackedWidget()
-        for name, make in (("Gather", self.gather_page), ("Quests", self.quest_page),
-                           ("Hive", self.hive_page),
-                           ("Status", self.status_page), ("Settings", self.settings_page)):
-            i = self.pages.addWidget(make())
-            b = QPushButton(name, checkable=True, checked=i == 0)
-            b.clicked.connect(lambda _=0, i=i: self.pages.setCurrentIndex(i))
-            self.tab_group.addButton(b)
-            self.tabs.addWidget(b)
-        self.tabs.addStretch()
-        box.addWidget(tabs)
-        box.addWidget(self.pages, 1)
-        box.addWidget(self.bottom_bar())
+        self.setWindowIcon(logo())
+        self.setMinimumSize(860, 600)
+        self.resize(1000, 720)
+        self.build()
         self.timer = QTimer(self, interval=50)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
 
-    def set(self, section, key, value):
-        self.cfg[section][key] = value
-        save(self.cfg)
+    def build(self, tab=0):
+        """(Re)draw everything from cfg, for example after loading another setup."""
+        root = QWidget(objectName="page")
+        box = QVBoxLayout(root)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        top = QFrame(objectName="top")
+        top.setFixedHeight(56)
+        tabs = QHBoxLayout(top)
+        tabs.setContentsMargins(16, 0, 16, 0)
+        tabs.setSpacing(2)
+        tabs.addWidget(Hexagon(HONEY, "", 26))
+        tabs.addSpacing(4)
+        tabs.addWidget(label("HoneyLoop", "brand"))
+        tabs.addSpacing(18)
+        self.tab_group, self.pages, self.dues, self.speed_boxes = QButtonGroup(self), QStackedWidget(), {}, {}
+        for name, make in (("Home", self.home_page), ("Gather", self.gather_page),
+                           ("Quests", self.quest_page), ("Jobs", self.jobs_page),
+                           ("Planters", self.planter_page), ("Hive", self.hive_page),
+                           ("Settings", self.settings_page)):
+            i = self.pages.addWidget(make())
+            b = QPushButton(name, objectName="tab", checkable=True, checked=i == tab)
+            b.setFixedHeight(56)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=0, i=i: self.pages.setCurrentIndex(i))
+            self.tab_group.addButton(b, i)
+            tabs.addWidget(b)
+        tabs.addStretch()
+        self.pages.setCurrentIndex(tab)
+        box.addWidget(top)
+        box.addWidget(self.pages, 1)
+        box.addWidget(self.bottom_bar())
+        self.setCentralWidget(root)
+        self.pages.setFocusPolicy(Qt.ClickFocus)  # so no tab looks selected by the keyboard
+        self.pages.setFocus()
+        self.show_state()
+        self.show_stats({})
+        self.show_dues()
 
-    # --- pages ------------------------------------------------------------------------
-    def gather_page(self):
+    def set(self, section, key, value):
+        """Every choice is saved the moment it is made."""
+        self.cfg[section][key] = value
+        config.save(self.cfg)
+
+    # --- home -------------------------------------------------------------------------
+    def home_page(self):
         page = Page()
-        self.field_list = page.section("✿", "Fields to farm")
-        self.field_list.insertWidget(1, label(
-            "Farmed in this order when no quest needs a field. Quests always come first.",
-            "muted", wrap=True))
-        self.field_cards = []
-        self.draw_fields()
-        slider = QSlider(Qt.Horizontal, minimum=20, maximum=100)
-        slider.setValue(self.cfg["plan"]["max_backpack"])
-        text = label(f"{slider.value()}%")
-        slider.valueChanged.connect(lambda v: (text.setText(f"{v}%"),
-                                               self.set("plan", "max_backpack", v)))
-        page.section("▲", "Backpack", card(
-            row(label("Walk home when the backpack is"), text, stretch=0), slider,
-            label("HoneyLoop walks home. It only respawns when it is lost, because respawning "
-                  "throws away pollen.", "muted", wrap=True)))
+        self.big_state, self.big_detail = label("", "h1"), label("", "muted", wrap=True)
+        self.bag = Ring(76, 8, text=True)
+        hero = card(row(column(self.big_state, self.big_detail, spacing=4),
+                        column(self.bag, spacing=0), stretch=0), name="hero")
+        self.bag.setToolTip("How full the backpack is")
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        self.tiles = {}
+        for i, (key, name) in enumerate((("move_speed", "Move speed"), ("bees", "Bees"),
+                                         ("hive_slot", "Hive"), ("time", "Running for"),
+                                         ("attack", "Bee attack"), ("convert_hive", "Convert at hive"),
+                                         ("luck", "Loot luck"), ("trips", "Trips home"))):
+            value = self.tiles[key] = label("–", "value")
+            grid.addWidget(card(column(label(name, "muted"), value, spacing=2), name="tile"), i // 4, i % 4)
+        self.next_up = label("", "muted", wrap=True)
+        self.log_box = QPlainTextEdit(readOnly=True, maximumBlockCount=1000)
+        self.log_box.setMinimumHeight(120)
+        self.log_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)  # takes what is left
+        self.log_box.setPlainText("\n".join(self.lines[-200:]))
+        lay = page.section("home", "Home", "", hero, grid,
+                           card(row(label("Next up", "name"), self.next_up, stretch=1)), self.log_box)
+        lay.setStretchFactor(self.log_box, 1)
         return page
 
-    def draw_fields(self):
-        for w in self.field_cards:
+    def show_state(self):
+        state, detail = self.state
+        self.big_state.setText(state)
+        self.big_detail.setText(NAMES.get(key_of(detail), detail) or " ")
+        self.status_text.setText(f"{state}   {NAMES.get(key_of(detail), detail)}" if self.running() else state)
+
+    def show_stats(self, new):
+        self.stats.update(new)
+        s, a = self.stats, self.cfg["account"]
+        speed = s.get("move_speed", a["move_speed"])
+        haste = s.get("haste") or 0
+        self.tiles["move_speed"].setText(f"{speed:g}" + (f"  +{haste * 10}%" if haste else ""))
+        self.tiles["bees"].setText(f"{s.get('bees', a['bees']):g}")
+        self.tiles["hive_slot"].setText(f"{s.get('hive_slot', a['hive_slot']):g}")
+        for key, unit in (("attack", ""), ("convert_hive", "%"), ("luck", "%")):
+            self.tiles[key].setText(f"{s[key]:g}{unit}" if key in s else "–")
+        if s.get("backpack") is not None:
+            self.bag.set(s["backpack"] / 100)
+        for key in ("move_speed", "bees", "hive_slot"):  # keep what was read for next time
+            if key in new and self.cfg["auto"][key]:
+                value = float(new[key]) if key == "move_speed" else int(new[key])
+                if value != a[key]:
+                    self.set("account", key, value)
+                    if key == "bees":
+                        self.draw_fields()
+                self.speed_boxes[key].set(value, quiet=True)
+
+    # --- gather -----------------------------------------------------------------------
+    def gather_page(self):
+        page = Page()
+        self.field_list = page.section(
+            "flower", "Fields", "Farmed in this order when no quest needs a field. Quests always come first.")
+        self.field_cards = []
+        self.draw_fields()
+        full = Stepper(self.cfg["plan"]["max_backpack"], 20, 100, 5, " %", name="Backpack limit",
+                       changed=lambda v: self.set("plan", "max_backpack", int(v)))
+        page.section("bag", "Backpack", "HoneyLoop walks home to make honey. It only respawns when it "
+                     "is lost, because respawning throws pollen away.",
+                     card(setting("Go home when the backpack is", "", full)))
+        s = self.cfg["sprinkler"]
+        kind = combo(list(SPRINKLERS.values()), SPRINKLERS[s["kind"]], lambda v: self.set(
+            "sprinkler", "kind", next(k for k, t in SPRINKLERS.items() if t == v)))
+        slot = Stepper(s["slot"], 1, 7, name="Sprinkler hotbar slot",
+                       changed=lambda v: self.set("sprinkler", "slot", int(v)))
+        page.section("drop", "Sprinklers", "Placed once when HoneyLoop arrives in a field, the right "
+                     "distance apart.", card(setting("Your sprinkler", "", kind),
+                                             setting("Hotbar slot", "Where it is on the bar at the "
+                                                     "bottom of the game.", slot)))
+        self.uses_list = page.section("keys", "Hotbar items", "Items to use again and again while "
+                                      "gathering, such as gumdrops or glitter. They are used up, so "
+                                      "nothing is on until you add it.")
+        self.use_cards = []
+        self.draw_uses()
+        return page
+
+    def redraw(self, lay, old, new, at=2):
+        for w in old:
+            w.hide()
             w.deleteLater()
-        self.field_cards, self.rings = [], []
-        plan = self.cfg["plan"]["fields"]
+        for i, w in enumerate(new):
+            lay.insertWidget(at + 1 + i, w)
+        return new
+
+    def draw_fields(self):
+        plan, cards, self.rings = self.cfg["plan"]["fields"], [], []
         for i, (name, minutes) in enumerate(plan):
             ring = Ring()
-            field = QComboBox()
-            field.addItems(FIELDS)
-            field.setCurrentText(name)
-            field.currentTextChanged.connect(lambda v, i=i: self.edit_field(i, 0, v))
-            mins = QSpinBox(minimum=1, maximum=600, value=minutes, suffix=" min")
-            mins.valueChanged.connect(lambda v, i=i: self.edit_field(i, 1, v))
-            dot = label("●")
-            dot.setStyleSheet(f"color: {FIELD_COLOR.get(name, '#f2f2f2')}; font-size: 20px;")
+            field = combo(FIELDS, name, lambda v, i=i: self.edit_field(i, 0, v))
+            field.setAccessibleName(f"Field {i + 1}")
+            mins = Stepper(minutes, 1, 600, 5, " min", name="Minutes",
+                           changed=lambda v, i=i: self.edit_field(i, 1, int(v)))
+            dot = Hexagon(FIELD_COLOR.get(name, "#f2f2f2"), "", 16)
             need = FIELD_BEES[key_of(name)]
             locked = need > self.cfg["account"]["bees"]
-            note = label(f"locked: needs {need} bees" if locked else "", "muted")
-            up = button("↑", lambda i=i: self.move_field(i))
+            note = label(f"needs {need} bees" if locked else "", "locked")
+            note.setVisible(locked)
+            up = button("↑", lambda i=i: self.move_field(i), "small", tip="Move up")
             up.setEnabled(i > 0)
-            remove = button("✕", lambda i=i: self.remove_field(i))
+            remove = button("✕", lambda i=i: self.remove_field(i), "small", tip="Remove")
             remove.setEnabled(len(plan) > 1)
-            c = card(row(ring, dot, field, mins, note, up, remove, stretch=4))
-            self.field_list.insertWidget(2 + i, c)
-            self.field_cards.append(c)
+            line = row(ring, dot, field, note, mins, up, remove)
+            line.insertStretch(4, 1)
+            cards.append(card(line))
             self.rings.append(ring)
-        add = button("+  Add field", self.add_field)
-        self.field_list.insertWidget(2 + len(plan), add)
-        self.field_cards.append(add)
+        cards.append(button("+  Add a field", self.add_field))
+        self.field_cards = self.redraw(self.field_list, self.field_cards, cards)
 
     def edit_field(self, i, part, value):
         self.cfg["plan"]["fields"][i][part] = value
-        save(self.cfg)
+        config.save(self.cfg)
         if part == 0:
-            self.draw_fields()
+            QTimer.singleShot(0, self.draw_fields)  # not while its own list is still open
 
     def add_field(self):
-        self.cfg["plan"]["fields"].append(["Clover", 15])
-        save(self.cfg)
+        used = {f[0] for f in self.cfg["plan"]["fields"]}
+        bees = self.cfg["account"]["bees"]
+        free = [f for f in FIELDS if f not in used and FIELD_BEES[key_of(f)] <= bees]
+        self.cfg["plan"]["fields"].append([(free or ["Clover"])[0], 15])
+        config.save(self.cfg)
         self.draw_fields()
 
     def remove_field(self, i):
         self.cfg["plan"]["fields"].pop(i)
-        save(self.cfg)
+        config.save(self.cfg)
         self.draw_fields()
 
     def move_field(self, i):
         f = self.cfg["plan"]["fields"]
         f[i - 1], f[i] = f[i], f[i - 1]
-        save(self.cfg)
+        config.save(self.cfg)
         self.draw_fields()
 
+    def draw_uses(self):
+        uses, cards = self.cfg["hotbar"]["uses"], []
+        for i, use in enumerate(uses):
+            def edit(key, i=i):
+                return lambda v: (uses[i].update({key: int(v)}), config.save(self.cfg))
+            remove = button("✕", lambda i=i: (uses.pop(i), config.save(self.cfg), self.draw_uses()),
+                            "small", tip="Remove")
+            cards.append(card(setting(
+                "Use hotbar slot", "", Stepper(use["slot"], 1, 7, changed=edit("slot"), name="Slot"),
+                label("every", "muted"),
+                Stepper(use["minutes"], 1, 600, suffix=" min", changed=edit("minutes"), name="Minutes"), remove)))
+        cards.append(button("+  Add an item", lambda: (uses.append({"slot": 2, "minutes": 10}),
+                                                       config.save(self.cfg), self.draw_uses())))
+        self.use_cards = self.redraw(self.uses_list, self.use_cards, cards)
+
+    # --- quests -----------------------------------------------------------------------
     def quest_page(self):
-        page, items = Page(), []
-        for giver, note in (("brown", "Pollen from one to four fields."),
-                            ("black", "Good from the very start."),
-                            ("bucko", "Blue quests."), ("riley", "Red quests."),
-                            ("polar", "Includes monster kills, which HoneyLoop can't do yet.")):
-            box = QCheckBox()
-            box.setAccessibleName(giver)
-            box.setChecked(giver in self.cfg["quests"]["givers"])
-            box.toggled.connect(lambda on, g=giver: self.toggle_giver(g, on))
-            name = {"brown": "Brown Bear", "black": "Black Bear", "polar": "Polar Bear", "bucko": "Bucko Bee",
-                    "riley": "Riley Bee"}[giver]
-            items.append(card(setting(name, note, box)))
-        mins = QSpinBox(minimum=1, maximum=60, suffix=" min")
-        mins.setValue(self.cfg["quests"]["check_minutes"])
-        mins.valueChanged.connect(lambda v: self.set("quests", "check_minutes", v))
-        page.section("✓", "Quests to do", *items)
-        page.section("⚙", "How quests work", card(
-            setting("Check progress every", "Opens the quest log to see what is left.", mins)), card(
-            label("Quests you started yourself are picked up where you left off. If the log "
-                  "can't be read, HoneyLoop keeps farming instead of asking for the quest "
-                  "again.", "muted", wrap=True)))
+        page = Page()
+        self.giver_list = page.section(
+            "list", "Who to help", "Number 1 comes first when two quests need different fields. "
+            "Quests you already started are picked up where you left off.")
+        self.giver_cards = []
+        self.draw_givers()
+        q = self.cfg["quests"]
+        page.section("gear", "How quests work", "", card(
+            setting("Fight bugs for quests", "Goes to the right field when a quest asks for "
+                    "Ladybugs, Mantises and so on, even if that bug is off under Jobs.",
+                    Toggle(q["kill"], lambda on: self.set("quests", "kill", on), "Fight bugs for quests")),
+            setting("Check progress every", "Opens the quest log to see what is left.",
+                    Stepper(q["check_minutes"], 1, 60, suffix=" min", name="Check quests every",
+                            changed=lambda v: self.set("quests", "check_minutes", int(v))))),
+            label("If the quest log can't be read, HoneyLoop keeps farming instead of asking for "
+                  "the quest again.", "muted", wrap=True))
         return page
+
+    def draw_givers(self):
+        chosen = [g for g in self.cfg["quests"]["givers"] if g in GIVERS]
+        cards = []
+        for i, giver in enumerate(chosen + [g for g in GIVERS if g not in chosen]):
+            name, color, note = GIVERS[giver]
+            on = giver in chosen
+            up = button("↑", lambda i=i: self.move_giver(i, -1), "small", tip=f"{name}: more important")
+            down = button("↓", lambda i=i: self.move_giver(i, 1), "small", tip=f"{name}: less important")
+            up.setEnabled(on and i > 0)
+            down.setEnabled(on and i < len(chosen) - 1)
+            cards.append(card(row(
+                Hexagon(color if on else "#3a3e49", str(i + 1) if on else ""),
+                column(label(name, "name"), label(note, "muted", wrap=True)), up, down,
+                Toggle(on, lambda v, g=giver: self.toggle_giver(g, v), name), stretch=1)))
+        self.giver_cards = self.redraw(self.giver_list, self.giver_cards, cards)
 
     def toggle_giver(self, giver, on):
         now = [g for g in self.cfg["quests"]["givers"] if g != giver]
         self.set("quests", "givers", now + [giver] if on else now)
+        QTimer.singleShot(150, self.draw_givers)  # let the switch finish moving
 
+    def move_giver(self, i, by):
+        g = list(self.cfg["quests"]["givers"])
+        g[i], g[i + by] = g[i + by], g[i]
+        self.set("quests", "givers", g)
+        self.draw_givers()
+
+    # --- jobs -------------------------------------------------------------------------
+    def jobs_page(self):
+        page = Page()
+        about = ("Switch on what your account can do. Interrupt means: stop gathering, walk home "
+                 "with the pollen, and do it right away. Otherwise it waits for the next trip home.")
+        for image, group, title in (("bug", "bugs", "Bug runs"), ("crown", "bosses", "Bosses and Vicious Bee"),
+                                    ("clock", "collect", "Clock, dispensers and boosters"),
+                                    ("cards", "memory", "Memory Match")):
+            cards = [self.job_card(j) for j in JOBS.values() if j.group == group]
+            if group == "bugs":
+                cards.append(card(setting(
+                    "Faster respawns", "Set this if you have a gifted Vicious Bee (15%) or similar.",
+                    Stepper(self.cfg["jobs"]["respawn_bonus"], 0, 50, 5, " %", name="Respawn bonus",
+                            changed=lambda v: self.set("jobs", "respawn_bonus", int(v))))))
+            page.section(image, title, about, *cards)
+        return page
+
+    def job_card(self, job):
+        cfg = self.cfg["jobs"]
+        every = f"Every {ago(job.every).replace(' 00 min', '')}." if job.key != "mondo" else ""
+        due = self.dues[job.key] = label("", "badge")
+        stop = Toggle(job.key in cfg["interrupt"], lambda v: self.choose("interrupt", job.key, v),
+                      f"{job.label}: interrupt gathering")
+        stop.setEnabled(job.key in cfg["on"])
+        run = Toggle(job.key in cfg["on"], lambda v: (self.choose("on", job.key, v), stop.setEnabled(v)),
+                     job.label)
+        interrupt = column(label("Interrupt", "muted"), stop, spacing=3)
+        interrupt.setAlignment(Qt.AlignCenter)
+        on = column(label("On", "muted"), run, spacing=3)
+        return card(row(column(label(job.label, "name"),
+                               label(f"{job.note} {every}".strip(), "muted", wrap=True)),
+                        due, interrupt, on, stretch=0, spacing=18))
+
+    def choose(self, key, job, on):
+        now = [k for k in self.cfg["jobs"][key] if k != job]
+        self.set("jobs", key, now + [job] if on else now)
+        self.show_dues()
+
+    def show_dues(self):
+        bees, coming = self.cfg["account"]["bees"], []
+        for key, badge in self.dues.items():
+            job = JOBS[key]
+            left = min((self.board.ready_in(job, s[1] if job.group == "bugs" else None)
+                        for s in job.stops), default=0)
+            if bees < job.bees:
+                text, look = f"needs {job.bees} bees", "locked"
+            else:
+                text, look = ("ready", "ready") if left == 0 else (f"in {ago(left)}", "badge")
+                if key in self.cfg["jobs"]["on"]:
+                    coming.append((left, job.label))
+            if badge.text() != text:
+                badge.setText(text)
+                badge.setObjectName(look)
+                badge.style().unpolish(badge)
+                badge.style().polish(badge)
+        for g in self.board.planted.values():
+            coming.append((max(0, g["ready"] - self.board.now()),
+                           f"{g['kind']} Planter in {NAMES.get(g['field'], g['field'])}"))
+        text = "     ".join(f"{name}: {'ready' if left == 0 else ago(left)}" for left, name in sorted(coming)[:4])
+        self.next_up.setText(text or "Nothing planned. Switch on what you want under Jobs.")
+
+    # --- planters ---------------------------------------------------------------------
+    def planter_page(self):
+        page, p = Page(), self.cfg["planters"]
+        self.planter_list = page.section(
+            "pot", "Planters", "Put your planters on the hotbar and tell HoneyLoop where they are. It "
+            "places them, comes back when they are grown, picks up the drops and moves on to the "
+            "next field.", card(
+                setting("Use planters", "", Toggle(p["on"], lambda v: self.set("planters", "on", v), "Use planters")),
+                setting("Interrupt gathering", "Go and harvest as soon as one is grown.",
+                        Toggle(p["interrupt"], lambda v: self.set("planters", "interrupt", v),
+                               "Planters interrupt gathering"))))
+        self.planter_cards = []
+        self.draw_planters()
+        return page
+
+    def draw_planters(self):
+        slots, cards = self.cfg["planters"]["slots"], []
+        choices = ["–"] + FIELDS
+        for i, s in enumerate(slots):
+            def edit(i, key, value):
+                slots[i][key] = value
+                config.save(self.cfg)
+
+            def fields(i, n, value):
+                now = (slots[i]["fields"] + ["–"] * 3)[:3]
+                now[n] = value
+                edit(i, "fields", [f for f in now if f != "–"])
+            grown = self.board.planted.get(str(s["slot"]))
+            where = label(f"growing in {NAMES.get(grown['field'], grown['field'])}" if grown else "", "ready")
+            where.setVisible(bool(grown))
+            first = row(combo(list(PLANTERS), s["kind"], lambda v, i=i: edit(i, "kind", v)), where,
+                        label("Hotbar slot", "muted"),
+                        Stepper(s["slot"], 1, 7, name="Planter slot", changed=lambda v, i=i: edit(i, "slot", int(v))),
+                        button("✕", lambda i=i: (slots.pop(i), config.save(self.cfg), self.draw_planters()),
+                               "small", tip="Remove"))
+            first.insertStretch(2, 1)
+            boxes = [combo(choices, (s["fields"] + ["–"] * 3)[n], lambda v, i=i, n=n: fields(i, n, v))
+                     for n in range(3)]
+            second = row(label("Fields, in turn", "muted"), *boxes)
+            second.insertStretch(1, 1)
+            cards.append(card(first, second))
+        if len(slots) < 3:  # the game allows three at once
+            free = next(n for n in (4, 5, 6, 7, 1, 2, 3) if n not in [s["slot"] for s in slots])
+            cards.append(button("+  Add a planter", lambda: (
+                slots.append({"slot": free, "kind": "Plastic", "fields": ["Clover"]}),
+                config.save(self.cfg), self.draw_planters())))
+        self.planter_cards = self.redraw(self.planter_list, self.planter_cards, cards, at=3)
+
+    # --- hive -------------------------------------------------------------------------
     def hive_page(self):
         page, h = Page(), self.cfg["hive"]
-        color = QComboBox()
-        color.addItems(["blue", "red", "white"])
-        color.setCurrentText(h["color"])
-        color.currentTextChanged.connect(lambda v: (self.set("hive", "color", v), self.advise()))
-        share = QSpinBox(minimum=10, maximum=100, suffix=" %")
-        share.setValue(round(h["share"] * 100))
-        share.valueChanged.connect(lambda v: (self.set("hive", "share", v / 100), self.advise()))
-        rarity = QComboBox()
-        rarity.addItems(["rare", "epic", "legendary"])
-        rarity.setCurrentText(h["min_rarity"])
-        rarity.currentTextChanged.connect(lambda v: (self.set("hive", "min_rarity", v), self.advise()))
+
+        def change(key, value):
+            self.set("hive", key, value)
+            self.advise()
         self.bees = QLineEdit(", ".join(h["bees"]))
         self.bees.setPlaceholderText("Basic, Bumble, Bubble*, Rad      (* = gifted)")
-        self.bees.textChanged.connect(lambda t: (self.set("hive", "bees", [
-            b.strip() for b in t.split(",") if b.strip()]), self.advise()))
+        self.bees.textChanged.connect(lambda t: change("bees", [b.strip() for b in t.split(",") if b.strip()]))
         self.advice = label("", wrap=True)
-        page.section("⬡", "Hive colour", card(
-            setting("Build a", "", color), setting("Until this much of the hive matches", "", share),
-            setting("Lowest rarity to accept", "", rarity)), card(
-            label("Your bees, in hive order"), self.bees, self.advice), card(
-            label("This is a planner for now: it tells you which bee to reroll. Automatic "
-                  "rerolling comes later, because used Royal Jelly can't be undone. Gifted, "
-                  "mythic and event bees are never suggested.", "muted", wrap=True)))
+        page.section("hive", "Hive colour", "A planner for now: it tells you which bee to reroll next. "
+                     "HoneyLoop doesn't use your Royal Jelly yet, because that can't be undone. "
+                     "Gifted, mythic and event bees are never suggested.", card(
+            setting("Build a hive that is", "", combo(["blue", "red", "white"], h["color"],
+                                                      lambda v: change("color", v))),
+            setting("Until this much matches", "", Stepper(
+                round(h["share"] * 100), 10, 100, 5, " %", name="Hive share",
+                changed=lambda v: change("share", v / 100))),
+            setting("Lowest rarity to accept", "", combo(["rare", "epic", "legendary"], h["min_rarity"],
+                                                         lambda v: change("min_rarity", v)))),
+            card(label("Your bees, in hive order", "name"), self.bees, self.advice))
         self.advise()
         return page
 
@@ -353,53 +463,107 @@ class Window(QMainWindow):
             text += f"\nNot recognised, so protected: {', '.join(unknown)}"
         self.advice.setText(text)
 
-    def status_page(self):
-        page = Page()
-        self.log_box = QPlainTextEdit(readOnly=True, maximumBlockCount=1000)
-        self.log_box.setMinimumHeight(380)
-        page.section("≡", "Activity", self.log_box)
-        return page
-
+    # --- settings ---------------------------------------------------------------------
     def settings_page(self):
-        page, a = Page(), self.cfg["account"]
-        slot = self.slot = QSpinBox(minimum=1, maximum=6, value=a["hive_slot"])
-        slot.valueChanged.connect(lambda v: self.set("account", "hive_slot", v))
-        bees = QSpinBox(minimum=0, maximum=50, value=a["bees"])
-        bees.valueChanged.connect(lambda v: (self.set("account", "bees", v), self.draw_fields()))
-        speed = QDoubleSpinBox(minimum=10, maximum=60, decimals=1, value=a["move_speed"])
-        speed.valueChanged.connect(lambda v: self.set("account", "move_speed", v))
-        cannon = QCheckBox()
-        cannon.setChecked(a["red_cannon"])
-        cannon.toggled.connect(lambda v: self.set("account", "red_cannon", v))
-        page.section("☺", "Your account", card(
-            setting("Hive slot", "Filled in when HoneyLoop claims a hive for you. 1 is nearest the red cannon.", slot),
-            setting("Bees", "Fields you haven't unlocked are never visited.", bees),
-            setting("Move speed", "From your in-game stats. Wrong values make it miss fields.", speed),
-            setting("I can use the red cannon", "Leave off on newer accounts: every field is then "
-                    "reached on foot.", cannon)))
+        page, a, auto = Page(), self.cfg["account"], self.cfg["auto"]
+
+        def stat(key, title, note, box):
+            self.speed_boxes[key] = box
+            box.lock(auto[key])
+            box.changed.connect(lambda v: self.set("account", key, v if key == "move_speed" else int(v)))
+            box.changed.connect(lambda v: key == "bees" and self.draw_fields())
+            mode = label("Automatic" if auto[key] else "Manual", "muted")
+
+            def switch(on):
+                self.set("auto", key, on)
+                box.lock(on)
+                mode.setText("Automatic" if on else "Manual")
+            return setting(title, note, box, column(mode, Toggle(auto[key], switch, f"{title}: automatic"), spacing=3))
+        page.section("gauge", "Your stats", "Read from the game's own menus when you press Start and "
+                     "again while running. A new value is used only after it was read twice. Switch one "
+                     "to manual to type your own number.", card(
+            stat("move_speed", "Move speed", "Haste is added live on top of this.",
+                 Stepper(a["move_speed"], 10, 80, 1, decimals=1, name="Move speed")),
+            stat("bees", "Bees", "Fields you haven't unlocked are never visited.",
+                 Stepper(a["bees"], 0, 50, name="Bees")),
+            stat("hive_slot", "Hive", "Any free hive is claimed. 1 is nearest the red cannon.",
+                 Stepper(a["hive_slot"], 1, 6, name="Hive"))), card(
+            setting("Read them again every", "", Stepper(
+                auto["check_minutes"], 2, 120, 1, " min", name="Read stats every",
+                changed=lambda v: self.set("auto", "check_minutes", int(v)))),
+            setting("I can use the red cannon", "Leave this off on newer accounts: every field is then "
+                    "reached on foot.", Toggle(a["red_cannon"], lambda v: self.set("account", "red_cannon", v),
+                                               "Red cannon"))))
+        self.setup_list = page.section(
+            "save", "Setups", "Every choice is remembered on its own. Save a setup to switch between "
+            "whole sets of choices, for example one for quests and one for the night.")
+        self.setup_cards = []
+        self.draw_setups()
+        page.section("info", "About", "", card(
+            label("HoneyLoop finds tokens with its own AI model and reads the game from the screen, on "
+                  "this computer only..", wrap=True),
+            label("Routes come from Natro Macro (GPL-3.0). HoneyLoop is GPL-3.0 as well. Macros can be "
+                  "against a game's rules, so use it at your own risk.", "muted", wrap=True)))
         return page
 
+    def draw_setups(self):
+        cards = [card(row(
+            label(name, "name"), button("Load", lambda n=name: self.load_setup(n), "small"),
+            button("Save over", lambda n=name: self.save_setup(n), "small"),
+            button("Delete", lambda n=name: self.delete_setup(n), "danger"), stretch=0))
+            for name in config.setups()]
+        if not cards:
+            cards.append(label("No saved setups yet.", "muted"))
+        cards.append(button("+  Save what I have now as a setup", self.new_setup))
+        self.setup_cards = self.redraw(self.setup_list, self.setup_cards, cards)
+
+    def new_setup(self):
+        name, ok = QInputDialog.getText(self, "Save setup", "Name this setup:")
+        if ok and name.strip():
+            if name.strip().lower() in [s.lower() for s in config.setups()] and not self.sure(
+                    f"Replace the setup “{name.strip()}”?"):
+                return
+            self.save_setup(name)
+
+    def save_setup(self, name):
+        try:
+            self.add_log(f"Saved setup {config.save_setup(self.cfg, name)}")
+        except ValueError as e:
+            QMessageBox.information(self, "HoneyLoop", str(e))
+        self.draw_setups()
+
+    def load_setup(self, name):
+        new = config.load_setup(self.cfg, name)
+        for section in config.SECTIONS:  # in place: a running macro uses the same dictionaries
+            self.cfg[section].clear()
+            self.cfg[section].update(new[section])
+        config.save(self.cfg)
+        self.add_log(f"Loaded setup {name}")
+        self.build(tab=self.pages.currentIndex())
+
+    def delete_setup(self, name):
+        if self.sure(f"Delete the setup “{name}”?"):
+            config.delete_setup(name)
+            self.draw_setups()
+
+    def sure(self, question):
+        return QMessageBox.question(self, "HoneyLoop", question) == QMessageBox.Yes
+
+    # --- running ----------------------------------------------------------------------
     def bottom_bar(self):
         bar = QFrame(objectName="bar")
-        box = QHBoxLayout(bar)
-        box.setContentsMargins(12, 10, 12, 10)
-        box.setSpacing(10)
-        self.start_b = button("▶  Start   F1", self.start, "primary")
-        self.pause_b = button("❚❚  Pause   F2", self.pause)
-        self.stop_b = button("■  Stop   F3", self.stop)
-        cell = QFrame(objectName="cell")
-        self.status_text = label("Ready")
-        self.status_text.setAlignment(Qt.AlignRight)
-        inner = QHBoxLayout(cell)
-        inner.addWidget(label("Status", "muted"))
-        inner.addWidget(self.status_text, 1)
-        for w in (self.start_b, self.pause_b, self.stop_b):
-            box.addWidget(w)
-        box.addWidget(cell, 1)
+        self.start_b = button("  Start   F1", self.start, "primary", "play")
+        self.pause_b = button("  Pause   F2", self.pause, "ghost", "pause")
+        self.stop_b = button("  Stop   F3", self.stop, "ghost", "stop")
+        self.light = Hexagon("#4a4e59", "", 14)
+        self.status_text = label("")
+        box = row(self.start_b, self.pause_b, self.stop_b, self.light, self.status_text, spacing=10)
+        box.insertStretch(3, 1)
+        box.setContentsMargins(16, 12, 18, 12)
+        bar.setLayout(box)
         self.refresh()
         return bar
 
-    # --- running ----------------------------------------------------------------------
     def running(self):
         return self.thread is not None
 
@@ -409,7 +573,9 @@ class Window(QMainWindow):
         self.pause_b.setEnabled(on)
         self.stop_b.setEnabled(on)
         paused = on and self.game and self.game.paused.is_set()
-        self.pause_b.setText("▶  Resume   F2" if paused else "❚❚  Pause   F2")
+        self.pause_b.setText("  Resume   F2" if paused else "  Pause   F2")
+        self.light.color = QColor(HONEY if paused else GOOD if on else "#4a4e59")
+        self.light.update()
 
     def start(self):
         if self.running():
@@ -420,20 +586,22 @@ class Window(QMainWindow):
         try:
             self.game = Game(self.cfg["account"]["move_speed"])
         except Stop as e:
-            return self.set_status(str(e), "")
+            return self.set_status(str(e), "Open Bee Swarm Simulator, then press Start again.")
         self.game.focus()
-        cfg, game, b = load(), self.game, self.bridge
+        cfg, game, b = self.cfg, self.game, self.bridge
 
         def work():
             message = "Stopped"
             try:
                 b.status.emit("Loading", "")
                 Engine(game, cfg, load_detector(cfg), log=b.log.emit, status=b.status.emit,
-                       claimed=b.claimed.emit).run()
+                       claimed=b.claimed.emit, stats=lambda v: b.stats.emit(dict(v)),
+                       board=self.board).run()
             except Exception as e:  # shown to the user; keys are released in Engine.run
                 message = str(e) or type(e).__name__
             game.release()
             b.ended.emit(message)
+        self.started, self.trips = time.time(), 0
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
         self.refresh()
@@ -453,17 +621,24 @@ class Window(QMainWindow):
             self.game.stopped.set()
 
     def ended(self, message):
-        self.thread = self.game = None
-        self.set_status(message, "")
+        self.thread = self.game = self.started = None
+        self.set_status("Stopped" if message == "Stopped" else "Stopped by itself",
+                        "" if message == "Stopped" else message)
         self.add_log(message)
         self.refresh()
 
+    def claimed(self, slot):
+        self.show_stats({"hive_slot": slot})
+
     def set_status(self, state, detail):
-        self.status_text.setText(f"{state}: {detail}" if detail else state)
+        self.state = (state, detail)
         self.gathering = (key_of(detail), time.time()) if state == "Gathering" else None
+        self.trips += state == "Converting"
+        self.show_state()
 
     def add_log(self, text):
-        self.log_box.appendPlainText(time.strftime("%H:%M:%S  ") + text)
+        self.lines = self.lines[-999:] + [time.strftime("%H:%M:%S  ") + text]
+        self.log_box.appendPlainText(self.lines[-1])
 
     def tick(self):
         for vk, action in ((keys.F1, self.start), (keys.F2, self.pause), (keys.F3, self.stop)):
@@ -474,6 +649,11 @@ class Window(QMainWindow):
         for ring, (name, minutes) in zip(self.rings, self.cfg["plan"]["fields"]):
             active = self.gathering and self.gathering[0] == key_of(name)
             ring.set((time.time() - self.gathering[1]) / (minutes * 60) if active else 0)
+        if int(time.time()) != self.was.get("second"):  # once a second is enough for these
+            self.was["second"] = int(time.time())
+            self.tiles["time"].setText(ago(time.time() - self.started) if self.started else "–")
+            self.tiles["trips"].setText(str(self.trips) if self.started else "–")
+            self.show_dues()
 
     def closeEvent(self, event):
         self.stop()
@@ -482,13 +662,23 @@ class Window(QMainWindow):
         event.accept()
 
 
+def logo():
+    w = Hexagon(HONEY, "", 64)
+    pix = QPixmap(64, 64)
+    pix.fill(Qt.transparent)
+    w.setAttribute(Qt.WA_TranslucentBackground)
+    w.render(pix)
+    return QIcon(pix)
+
+
 def make_app():
     app = QApplication(sys.argv)
-    app.setStyle("Fusion")  # draws its own arrows and boxes from this dark palette
+    app.setStyle("Fusion")
     p = QPalette()
-    for role, color in ((QPalette.Window, "#26272b"), (QPalette.Base, "#17181a"),
-                        (QPalette.Button, "#34363b"), (QPalette.ButtonText, "#ececec"),
-                        (QPalette.Text, "#ececec"), (QPalette.WindowText, "#ececec"),
+    for role, color in ((QPalette.Window, "#1f2127"), (QPalette.Base, "#121317"),
+                        (QPalette.Button, "#2b2e37"), (QPalette.ButtonText, "#f1f2f5"),
+                        (QPalette.Text, "#f1f2f5"), (QPalette.WindowText, "#f1f2f5"),
+                        (QPalette.PlaceholderText, MUTED),
                         (QPalette.Highlight, HONEY), (QPalette.HighlightedText, "#1b1300")):
         p.setColor(role, QColor(color))
     app.setPalette(p)

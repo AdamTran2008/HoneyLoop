@@ -7,7 +7,8 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 ULONG_PTR = ctypes.c_size_t
 SCAN = {"w": 0x11, "a": 0x1E, "s": 0x1F, "d": 0x20, "e": 0x12, "r": 0x13,
         "esc": 0x01, "enter": 0x1C, "space": 0x39,
-        "rotleft": 0x33, "rotright": 0x34, "zoomout": 0x18}  # comma, period, O
+        "rotleft": 0x33, "rotright": 0x34, "zoomout": 0x18,  # comma, period, O
+        **{str(n): n + 1 for n in range(1, 8)}}  # the hotbar
 F1, F2, F3 = 0x70, 0x71, 0x72
 
 

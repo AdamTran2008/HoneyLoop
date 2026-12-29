@@ -6,3 +6,5 @@ __pycache__/
 *.pt
 !/models/best.pt
 settings.json
+state.json
+/setups/

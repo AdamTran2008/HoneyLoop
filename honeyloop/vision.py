@@ -171,3 +171,56 @@ def free_hives(image):
         if red[:, max(0, x - span):max(0, x + span)].sum() > 0.00015 * h * h:
             out.append(slot)
     return out
+
+
+def _solid(image, colors, close):
+    """Pixels within `close` of any of these BGR colours."""
+    out = np.zeros(image.shape[:2], np.uint8)
+    for c in colors:
+        low, high = np.clip(np.array([c, c]) + [[-close], [close]], 0, 255)
+        out |= cv2.inRange(image, low.astype(np.uint8), high.astype(np.uint8))
+    return out
+
+
+def health_bars(image):
+    """[(x, y, share of health left)] for each monster's bar: bright green, dark red where lost."""
+    h, w = image.shape[:2]
+    green = _solid(image, [(68, 231, 31)], 5)
+    red = _solid(image, [(26, 19, 107)], 5)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(green | red, connectivity=4)
+    bars = []
+    for x, y, bw, bh, area in stats[1:n]:
+        if bw < 20 or bh < 4 or bw < 3 * bh or area < 0.85 * bw * bh or y < h * 0.1:
+            continue
+        bars.append((int(x + bw / 2), int(y + bh / 2),
+                     float((green[y:y + bh, x:x + bw] > 0).sum() / area)))
+    return bars
+
+
+def night(image):
+    """True / False from how bright the grass is (about 65 at night, 125 or more by day, on
+    our own recordings), or None when there is too little grass to tell."""
+    h = image.shape[0]
+    low = image[h // 2:int(h * 0.85)].astype(np.int16)
+    b, g, r = low[..., 0], low[..., 1], low[..., 2]
+    grass = g[(g > 1.5 * r) & (g > 1.4 * b) & (g > 30)]
+    return bool(np.median(grass) < 85) if grass.size > 0.05 * g.size else None
+
+
+def hotbar_slot(image, slot):
+    """Where hotbar slot 1-7 is: (x, y, size). The bar is centred at the bottom."""
+    h, w = image.shape[:2]
+    return int(w / 2 - 229 + (slot - 1) * 75), h - 70, 66
+
+
+def board(image, tiles):
+    """Centres of the memory match cards, from Natro Macro (GPL-3.0)."""
+    h, w = image.shape[:2]
+    cols, left = (5, w // 2 - 160) if tiles == 20 else (4, w // 2 - 120)
+    return [(left + 80 * c, h // 2 - 120 + 80 * r) for c in range(cols) for r in range(4)]
+
+
+def slot_from_tiles(tiles, first=1.0, each=9.2):
+    """Hive slot from how far we walked right until the red cannon's prompt showed."""
+    slot = round((tiles - first) / each)
+    return slot if 1 <= slot <= 6 and abs(tiles - first - slot * each) < 0.35 * each else None
