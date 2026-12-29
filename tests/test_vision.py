@@ -65,3 +65,30 @@ def test_picks_any_free_hive():
     assert vision.pick_hive([1, 4]) == 4 and vision.pick_hive([1, 4], {4}) == 1
     assert vision.pick_hive([]) == 6  # can't be seen from spawn, so just try it
     assert vision.pick_hive([5], {5, 6}) is None
+
+
+def test_speed_boosts_add_up():
+    from honeyloop.game import Game
+    image = np.zeros((900, 1600, 3), np.uint8)
+    assert vision.boosts(image, 0) == (0, 1.0)
+    for name, x in (("bear_science", 200), ("oil", 300), ("smoothie", 400)):
+        icon = cv2.imread(str(vision.IMG / f"boost_{name}.png"))
+        image[73, x:x + icon.shape[1]] = icon[0]
+    assert vision.boosts(image, 0) == (4, 1.5)
+    image[73:75, 500:530] = (0x4c, 0xdb, 0xed)  # Haste+
+    assert vision.boosts(image, 0) == (4, 3.0)
+    g = Game.__new__(Game)
+    g.speed, g.frame, g.offset_y = 28.0, lambda: image, lambda _: 0
+    assert g.pace() == 96.0
+    assert g.unboosted(96.0) == 28.0
+
+
+def test_haste_up_to_ten():
+    sheet = cv2.imread(str(vision.IMG / "haste_digits.png"))
+    for n in range(2, 11):
+        image = np.zeros((900, 1600, 3), np.uint8)
+        image[36:74, 153:191] = 240
+        image[57:72, 172:176] = 0  # stands for the x in front of the digit
+        i = (n - 2) * 12
+        image[57:72, 176:188] = sheet[:, i:i + 12]
+        assert vision.haste(image, 0) == n

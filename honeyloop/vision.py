@@ -115,10 +115,42 @@ def haste(image, offset_y):
         scores = [cv2.matchTemplate(grey, sheet[:, i:i + 12], cv2.TM_CCOEFF_NORMED).max()
                   for i in range(0, sheet.shape[1], 12)]
         best = int(np.argmax(scores))
-        return best + 2 if scores[best] > 0.5 else 7  # 7 and up haven't been seen yet
+        return best + 2 if scores[best] > 0.5 else 1  # the icon is still popping in
     return 0
 
 
+BEARS = [f"boost_bear_{b}" for b in ("brown", "black", "panda", "polar", "gummy", "science", "mother")]
+
+
+def boosts(image, offset_y):
+    """(studs a second to add, number to multiply by) for speed boosts other than haste.
+
+    Each boost has an icon in the row of buffs, recognised by one line of its pixels. Icons,
+    lines and numbers come from Natro Macro. In 243 recorded pictures every bear differed by 42
+    at most and everything else by 55 or more. We have no pictures of oil or smoothie, so those
+    keep Natro's strict limit."""
+    line = image[offset_y + 73:offset_y + 75, :38 * 18]
+    if line.shape[0] != 2:
+        return 0, 1.0
+
+    def seen(name, close):
+        icon = cv2.imread(str(IMG / f"{name}.png")) if name not in _ICONS else _ICONS[name]
+        _ICONS[name] = icon
+        for row in line:  # the largest difference in any pixel, at every place along the row
+            wide = np.lib.stride_tricks.sliding_window_view(row.astype(int), icon.shape[1], axis=0)
+            off = np.abs(wide - icon[0].astype(int).T[None]).max(axis=(1, 2))
+            if off.min() <= close:
+                return True
+        return False
+    add = 4 if any(seen(b, 48) for b in BEARS) else 0
+    times = (1.2 if seen("boost_oil", 4) else 1) * (1.25 if seen("boost_smoothie", 4) else 1)
+    plus = (np.abs(line.astype(int) - (0x4c, 0xdb, 0xed)).max(axis=2) <= 2).all(axis=0)
+    if (np.convolve(plus, np.ones(20), "valid") >= 20).any():  # Haste+ is one solid colour
+        times *= 2
+    return add, times
+
+
+_ICONS = {}
 BAR_X, BAR_W = 59, 220  # the pollen bar, relative to the middle of the window
 
 

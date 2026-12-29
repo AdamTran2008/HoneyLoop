@@ -108,14 +108,32 @@ class Game:
         image = self.frame()
         return vision.haste(image, self.offset_y(image))
 
+    def pace(self):
+        """Studs a second right now: the move speed plus every boost that is running."""
+        image = self.frame()
+        y = self.offset_y(image)
+        add, times = vision.boosts(image, y)
+        return (self.speed + add) * times * (1 + 0.1 * vision.haste(image, y))
+
+    def unboosted(self, shown):
+        """The move speed without boosts, from the number the game shows with them."""
+        image = self.frame()
+        y = self.offset_y(image)
+        add, times = vision.boosts(image, y)
+        return shown / (times * (1 + 0.1 * vision.haste(image, y))) - add
+
     def travel(self, tiles):
         """Wait until the keys being held have carried us this far (a tile is 4 studs).
 
         Haste can run out half-way, so distance is added up as we go instead of timed.
         """
-        left, last = tiles * 4.0, time.perf_counter()
+        left = tiles * 4.0
+        last = pressed = time.perf_counter()
         while left > 0:
-            speed = self.speed * (1 + 0.1 * self.haste())
+            if last - pressed > 0.1:
+                pressed = last
+                self.ctl.repeat()
+            speed = self.pace()
             time.sleep(min(0.03, left / speed))
             now = time.perf_counter()
             if self.paused.is_set():
@@ -226,7 +244,7 @@ class Game:
                 if "move_speed" in page:
                     for _ in range(4):
                         # A bee may have given haste while we were scrolling.
-                        real = page.get("move_speed", 0) / (1 + 0.1 * self.haste())
+                        real = self.unboosted(page.get("move_speed", 0))
                         if real >= 10:
                             speeds.append(round(real, 1))
                         if len(speeds) == 2:
@@ -409,7 +427,7 @@ class Game:
         hop = last
         try:
             while gone < 62:
-                speed = self.speed * (1 + 0.1 * self.haste())
+                speed = self.pace()
                 now = time.perf_counter()
                 gone += speed * (now - last) / 4
                 last = now

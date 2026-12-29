@@ -57,6 +57,12 @@ class Controller:
             self._key(k, False)
         self.held = names
 
+    def repeat(self):
+        """Press the held walking keys again, as a real keyboard does. The game can miss a
+        press when it stutters, and then a whole leg of the route would go the wrong way."""
+        for k in self.held & {"w", "a", "s", "d"}:
+            self._key(k, False)
+
     def swing(self, down):
         if down != self.mouse:
             event = Input(type=0)
