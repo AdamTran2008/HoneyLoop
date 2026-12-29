@@ -164,6 +164,7 @@ class FakeGame(Keys):
     def read_stats(self, everything=False): return [{"move_speed": 28.0}] * 2
     def read_bees(self): return [{"bees": 41.0}] * 2
     def measure_slot(self): return 2
+    def at_last_hive(self): return False
     def press_e(self): return True
 
     def talk(self):

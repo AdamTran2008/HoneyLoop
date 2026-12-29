@@ -602,6 +602,9 @@ class Game:
             self.release()
         return None
 
+    def at_last_hive(self):
+        return vision.last_hive(self.frame())
+
     def find_cannon(self):
         """Walk along the ramp until the red cannon prompt appears."""
         self.down("d")
@@ -644,13 +647,14 @@ class Game:
     def face_hives(self):
         """The game leaves the camera at any quarter turn after a reset. Routes need the hives."""
         scores = []
+        score, least = (vision.facing_own_hive, 0.16) if self.at_hive() else (vision.facing_hives, 0.12)
         for _ in range(4):
-            scores.append(vision.facing_hives(self.frame()))
+            scores.append(score(self.frame()))
             for _ in range(2):
                 self.tap("rotright")
             self.wait(0.35)
         best = int(np.argmax(scores))
-        if scores[best] < 0.12:
+        if scores[best] < least:
             return False
         for _ in range(best * 2):
             self.tap("rotright")

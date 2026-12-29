@@ -127,3 +127,15 @@ def test_disconnected_box():
     t = vision.template("bm_disconnected")[0]
     image[440:440 + t.shape[0], 910:910 + t.shape[1]] = t
     assert vision.disconnected(image)
+
+
+def test_faces_the_last_hive_which_has_no_wall_on_its_left():
+    strips = cv2.imread(str(HERE / "hive6_turns.png")).reshape(4, 90, 480, 3)
+    scores, last = [], []
+    for s in strips:
+        image = np.zeros((1009, 1920, 3), np.uint8)
+        image[100:460] = cv2.resize(s, (1920, 360))
+        scores.append(vision.facing_own_hive(image))
+        last.append(vision.last_hive(image))
+    assert np.argmax(scores) == 0 and scores[0] > 0.16 > max(scores[1:])
+    assert last == [True, False, False, False]

@@ -171,10 +171,18 @@ class Engine:
         if not self.cfg["auto"]["hive_slot"]:
             return
         self.status("Checking which hive is yours", "")
+        # from hive 6 the walk is so long that it often ends in the wrong place; the view tells
+        if self.account.hive_slot == 6 and self.game.at_last_hive():
+            return
         before = None
         for _ in range(5):  # a jump boost can carry us past the cannon's prompt
             slot = self.game.measure_slot()
             self.respawn("back to the hive after measuring")
+            last = self.game.at_last_hive()  # the camera faces the hives now
+            if last and slot in (None, 5):
+                slot = 6
+            elif not last and slot == 6:
+                slot = None
             if slot == self.account.hive_slot:
                 return
             if slot is not None and slot == before:

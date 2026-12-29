@@ -58,6 +58,17 @@ def test_hive_number_changes_only_after_two_equal_walks():
     e.check_slot = None
 
 
+def test_hive_six_is_known_by_its_view():
+    for saved, last, answers, slot in ((6, True, [], 6), (3, True, [None, 5], 6), (3, False, [5, 5], 5),
+                                       (3, False, [6, 6, None, 6, 6], 3)):
+        g = FakeGame(lambda g: [])
+        e = engine(g, hive_slot=saved)
+        walks = iter(answers)
+        g.at_last_hive, g.measure_slot = lambda: last, lambda: next(walks)
+        e.check_slot()
+        assert e.account.hive_slot == slot and next(walks, "used up") == "used up"
+
+
 def test_missing_the_hive_makes_it_check_the_number_again():
     g, claimed = FakeGame(lambda g: []), []
     e = engine(g, hive_slot=3)

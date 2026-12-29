@@ -4,7 +4,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout,
                                QInputDialog, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
                                QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
@@ -14,19 +14,29 @@ from . import config, discord, hive, keys, remote, server, stats
 from .jobs import JOBS, PLANTERS, Board
 from .quests import GIVERS, State
 from .travel import FIELD_BEES, key_of
-from .ui.widgets import (GOOD, HONEY, MUTED, STYLE, Hexagon, Page, Ring, Stepper, Toggle, button,
+from .ui.art import Badge, Comb, Face, Patch
+from .ui.theme import BG, FONT, GOOD, HONEY, INK, MUTED, RAISED, TEXT, WELL
+from .ui.widgets import (STYLE, Hexagon, Page, Stepper, Toggle, button,
                          card, column, combo, icon, label, row, setting)
 
 FIELDS = ["Sunflower", "Dandelion", "Mushroom", "Blue Flower", "Clover", "Bamboo", "Spider",
           "Strawberry", "Pineapple", "Stump", "Cactus", "Pumpkin", "Pine Tree", "Rose",
           "Mountain Top", "Pepper", "Coconut"]
 NAMES = {key_of(f): f for f in FIELDS}
-FIELD_COLOR = {"Mushroom": "#e5484d", "Strawberry": "#e5484d", "Rose": "#e5484d",
-               "Pepper": "#e5484d", "Blue Flower": "#4c8dff", "Bamboo": "#4c8dff",
-               "Pine Tree": "#4c8dff", "Stump": "#4c8dff"}
 SPRINKLERS = {"none": "I don't have one", "basic": "Basic Sprinkler", "silver": "Silver Soakers",
               "golden": "Golden Gushers", "diamond": "Diamond Drenchers",
               "supreme": "Supreme Saturator"}
+
+
+JOB_LOOK = {  # icon and colour
+    "ladybug": ("bug", "#f0625a"), "rhino": ("bug", "#b98a5c"), "spider": ("spider", "#c9cfd6"),
+    "mantis": ("bug", "#8fd36c"), "scorpion": ("bug", "#e8825a"), "werewolf": ("paw", "#a3b4c4"),
+    "vicious": ("sting", "#4fa8f6"), "mondo": ("egg", "#ffe27a"), "commando": ("egg", "#8fb573"),
+    "tunnelbear": ("paw", "#b98a5c"), "clock": ("clock", "#ffc629"), "treat": ("gift", "#f7f2e4"),
+    "blueberry": ("drop", "#4fa8f6"), "strawberry": ("drop", "#f0625a"), "antpass": ("ticket", "#e8825a"),
+    "robopass": ("ticket", "#a3b4c4"), "blueboost": ("flower", "#4fa8f6"),
+    "redboost": ("flower", "#f0625a"), "mm_normal": ("cards", "#f7f2e4"), "mm_mega": ("cards", "#ffc629"),
+    "mm_extreme": ("cards", "#bda4ff"), "mm_winter": ("cards", "#a9d8f5")}
 
 
 def ago(seconds):
@@ -72,7 +82,7 @@ class Window(QMainWindow):
         self.bridge.claimed.connect(self.claimed)
         self.setWindowTitle("HoneyLoop")
         self.setWindowIcon(logo())
-        self.setMinimumSize(860, 600)
+        self.setMinimumSize(940, 680)
         self.resize(1000, 720)
         self.build()
         self.timer = QTimer(self, interval=50)
@@ -86,7 +96,7 @@ class Window(QMainWindow):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         top = QFrame(objectName="top")
-        top.setFixedHeight(56)
+        top.setFixedHeight(60)
         tabs = QHBoxLayout(top)
         tabs.setContentsMargins(16, 0, 16, 0)
         tabs.setSpacing(2)
@@ -101,7 +111,7 @@ class Window(QMainWindow):
                            ("Settings", self.settings_page)):
             i = self.pages.addWidget(make())
             b = QPushButton(name, objectName="tab", checkable=True, checked=i == tab)
-            b.setFixedHeight(56)
+            b.setFixedHeight(36)
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=0, i=i: self.pages.setCurrentIndex(i))
             self.tab_group.addButton(b, i)
@@ -126,34 +136,64 @@ class Window(QMainWindow):
     # --- home -------------------------------------------------------------------------
     def home_page(self):
         page = Page()
+        self.bag, self.bag_text = Comb(188), label("–", "big")
+        self.bag_text.setAlignment(Qt.AlignCenter)
+        under = label("backpack", "muted")
+        under.setAlignment(Qt.AlignCenter)
+        hive_box = card(self.bag, column(self.bag_text, under, spacing=0), name="well")
+        hive_box.layout().addStretch()
         self.big_state, self.big_detail = label("", "h1"), label("", "muted", wrap=True)
-        self.bag = Ring(76, 8, text=True)
-        hero = card(row(column(self.big_state, self.big_detail, spacing=4),
-                        column(self.bag, spacing=0), stretch=0), name="hero")
-        self.bag.setToolTip("How full the backpack is")
-        grid = QGridLayout()
-        grid.setSpacing(10)
-        self.tiles = {}
+        self.patch = Patch("", 0, 92, 14)
+        self.tiles, facts = {}, QGridLayout()
+        facts.setHorizontalSpacing(18)
+        facts.setVerticalSpacing(12)
         for i, (key, name) in enumerate((("move_speed", "Move speed"), ("bees", "Bees"),
                                          ("hive_slot", "Hive"), ("time", "Running for"),
                                          ("attack", "Bee attack"), ("convert_hive", "Convert at hive"),
                                          ("luck", "Loot luck"), ("trips", "Trips home"))):
             value = self.tiles[key] = label("–", "value")
-            grid.addWidget(card(column(label(name, "muted"), value, spacing=2), name="tile"), i // 4, i % 4)
-        self.next_up = label("", "muted", wrap=True)
+            facts.addLayout(column(value, label(name, "muted"), spacing=0), i // 4, i % 4)
+            facts.setColumnStretch(i % 4, 1)
+        self.next_rows = [(label("", "name"), label("", "badge")) for _ in range(4)]
+        self.next_up = label("Nothing planned. Switch on what you want under Jobs.", "muted", wrap=True)
+        coming = card(label("Next up", "h3"), self.next_up, *(row(a, b, stretch=0) for a, b in self.next_rows))
+        coming.setMinimumWidth(190)
+        coming.layout().setSpacing(9)
+        coming.layout().addStretch()
         self.log_box = QPlainTextEdit(readOnly=True, maximumBlockCount=1000)
-        self.log_box.setMinimumHeight(120)
-        self.log_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)  # takes what is left
+        self.log_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        self.log_box.setMinimumHeight(110)
         self.log_box.setPlainText("\n".join(self.lines[-200:]))
-        lay = page.section("home", "Home", "", hero, grid,
-                           card(row(label("Next up", "name"), self.next_up, stretch=1)), self.log_box)
-        lay.setStretchFactor(self.log_box, 1)
+        log = card(label("What happened", "h3"), self.log_box)
+        log.layout().setSpacing(8)
+        log.layout().setStretch(1, 1)
+        right = column(self.patch, column(self.big_state, self.big_detail, spacing=0), card(facts),
+                       spacing=12)
+        lower = row(coming, log, stretch=1)
+        right.addLayout(lower, 1)
+        inner = QWidget(objectName="page")
+        all_ = QHBoxLayout(inner)
+        all_.setContentsMargins(20, 18, 20, 18)
+        all_.setSpacing(18)
+        all_.addWidget(hive_box)
+        all_.addLayout(right, 1)
+        page.stack.addWidget(inner)
+        page.side.hide()
         return page
 
     def show_state(self):
         state, detail = self.state
         self.big_state.setText(state)
+        if state == "Gathering":
+            self.big_state.setText(f"Gathering in {NAMES.get(key_of(detail), detail)}")
+            detail = "Collecting pollen and tokens."
         self.big_detail.setText(NAMES.get(key_of(detail), detail) or " ")
+        place = key_of(self.state[1])
+        if place in NAMES:
+            self.patch.show_field(place)
+        elif self.patch.field == "":  # before the first trip: the field it will start in
+            self.patch.show_field(key_of(self.cfg["plan"]["fields"][0][0]))
+        detail = self.state[1]
         self.status_text.setText(f"{state}   {NAMES.get(key_of(detail), detail)}" if self.running() else state)
 
     def show_stats(self, new):
@@ -168,6 +208,8 @@ class Window(QMainWindow):
             self.tiles[key].setText(f"{s[key]:g}{unit}" if key in s else "–")
         if s.get("backpack") is not None:
             self.bag.set(s["backpack"] / 100)
+            self.bag_text.setText(f"{s['backpack']:.0f}%")
+        self.bag.show_bees([], int(s.get("bees", a["bees"])))
         for key in ("move_speed", "bees", "hive_slot"):  # keep what was read for next time
             if key in new and self.cfg["auto"][key]:
                 value = float(new[key]) if key == "move_speed" else int(new[key])
@@ -216,12 +258,11 @@ class Window(QMainWindow):
     def draw_fields(self):
         plan, cards, self.rings = self.cfg["plan"]["fields"], [], []
         for i, (name, minutes) in enumerate(plan):
-            ring = Ring()
+            patch = Patch(key_of(name))
             field = combo(FIELDS, name, lambda v, i=i: self.edit_field(i, 0, v))
             field.setAccessibleName(f"Field {i + 1}")
             mins = Stepper(minutes, 1, 600, 5, " min", name="Minutes",
                            changed=lambda v, i=i: self.edit_field(i, 1, int(v)))
-            dot = Hexagon(FIELD_COLOR.get(name, "#f2f2f2"), "", 16)
             need = FIELD_BEES[key_of(name)]
             locked = need > self.cfg["account"]["bees"]
             note = label(f"needs {need} bees" if locked else "", "locked")
@@ -230,11 +271,11 @@ class Window(QMainWindow):
             up.setEnabled(i > 0)
             remove = button("✕", lambda i=i: self.remove_field(i), "small", tip="Remove")
             remove.setEnabled(len(plan) > 1)
-            line = row(ring, dot, field, note, mins, up, remove)
-            line.insertStretch(4, 1)
+            line = row(patch, field, note, mins, up, remove)
+            line.insertStretch(3, 1)
             cards.append(card(line))
-            self.rings.append(ring)
-        cards.append(button("+  Add a field", self.add_field))
+            self.rings.append(patch)
+        cards.append(button("+  Add a field", self.add_field, "add"))
         self.field_cards = self.redraw(self.field_list, self.field_cards, cards)
 
     def edit_field(self, i, part, value):
@@ -274,7 +315,7 @@ class Window(QMainWindow):
                 label("every", "muted"),
                 Stepper(use["minutes"], 1, 600, suffix=" min", changed=edit("minutes"), name="Minutes"), remove)))
         cards.append(button("+  Add an item", lambda: (uses.append({"slot": 2, "minutes": 10}),
-                                                       config.save(self.cfg), self.draw_uses())))
+                                                       config.save(self.cfg), self.draw_uses()), "add"))
         self.use_cards = self.redraw(self.uses_list, self.use_cards, cards)
 
     # --- quests -----------------------------------------------------------------------
@@ -286,7 +327,7 @@ class Window(QMainWindow):
         self.giver_cards = []
         self.draw_givers()
         q = self.cfg["quests"]
-        page.section("gear", "How quests work", "", card(
+        page.section("gear", "How it works", "", card(
             setting("Fight bugs for quests", "Goes to the right field when a quest asks for "
                     "Ladybugs, Mantises and so on, even if that bug is off under Jobs.",
                     Toggle(q["kill"], lambda on: self.set("quests", "kill", on), "Fight bugs for quests")),
@@ -308,9 +349,10 @@ class Window(QMainWindow):
             up.setEnabled(on and i > 0)
             down.setEnabled(on and i < len(chosen) - 1)
             cards.append(card(row(
-                Hexagon(color if on else "#3a3e49", str(i + 1) if on else ""),
+                label(str(i + 1) if on else "", "value"), Face(giver, color, on),
                 column(label(name, "name"), label(note, "muted", wrap=True)), up, down,
-                Toggle(on, lambda v, g=giver: self.toggle_giver(g, v), name), stretch=1)))
+                Toggle(on, lambda v, g=giver: self.toggle_giver(g, v), name), stretch=2)))
+            cards[-1].layout().itemAt(0).layout().itemAt(0).widget().setFixedWidth(16)
         self.giver_cards = self.redraw(self.giver_list, self.giver_cards, cards)
 
     def toggle_giver(self, giver, on):
@@ -332,30 +374,42 @@ class Window(QMainWindow):
         for image, group, title in (("bug", "bugs", "Bug runs"), ("crown", "bosses", "Bosses and Vicious Bee"),
                                     ("clock", "collect", "Clock, dispensers and boosters"),
                                     ("cards", "memory", "Memory Match")):
-            cards = [self.job_card(j) for j in JOBS.values() if j.group == group]
+            short = {"bosses": "Bosses", "collect": "Dispensers"}.get(group)
+            cards = [self.two_across([self.job_card(j) for j in JOBS.values() if j.group == group])]
             if group == "bugs":
                 cards.append(card(setting(
                     "Faster respawns", "Set this if you have a gifted Vicious Bee (15%) or similar.",
                     Stepper(self.cfg["jobs"]["respawn_bonus"], 0, 50, 5, " %", name="Respawn bonus",
                             changed=lambda v: self.set("jobs", "respawn_bonus", int(v))))))
-            page.section(image, title, about, *cards)
+            page.section(image, title, about, *cards, short=short)
         return page
 
     def job_card(self, job):
         cfg = self.cfg["jobs"]
         every = f"Every {ago(job.every).replace(' 00 min', '')}." if job.key != "mondo" else ""
         due = self.dues[job.key] = label("", "badge")
+        image, color = JOB_LOOK.get(job.key, ("clock", HONEY))
+        badge = Badge(image, color, job.key in cfg["on"])
         stop = Toggle(job.key in cfg["interrupt"], lambda v: self.choose("interrupt", job.key, v),
                       f"{job.label}: interrupt gathering")
         stop.setEnabled(job.key in cfg["on"])
-        run = Toggle(job.key in cfg["on"], lambda v: (self.choose("on", job.key, v), stop.setEnabled(v)),
-                     job.label)
-        interrupt = column(label("Interrupt", "muted"), stop, spacing=3)
-        interrupt.setAlignment(Qt.AlignCenter)
-        on = column(label("On", "muted"), run, spacing=3)
-        return card(row(column(label(job.label, "name"),
-                               label(f"{job.note} {every}".strip(), "muted", wrap=True)),
-                        due, interrupt, on, stretch=0, spacing=18))
+        run = Toggle(job.key in cfg["on"], lambda v: (self.choose("on", job.key, v), stop.setEnabled(v),
+                                                      badge.light(v)), job.label)
+        about = label(f"{job.note} {every}".strip(), "muted", wrap=True)
+        box = card(row(badge, column(label(job.label, "name"), due, spacing=0), run, stretch=1), about,
+                   row(label("Interrupt gathering", "muted"), stop, stretch=0))
+        box.layout().setSpacing(8)
+        box.layout().setStretch(1, 1)
+        return box
+
+    def two_across(self, cards):
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        for i, c in enumerate(cards):
+            grid.addWidget(c, i // 2, i % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        return grid
 
     def choose(self, key, job, on):
         now = [k for k in self.cfg["jobs"][key] if k != job]
@@ -382,8 +436,14 @@ class Window(QMainWindow):
         for g in self.board.planted.values():
             coming.append((max(0, g["ready"] - self.board.now()),
                            f"{g['kind']} Planter in {NAMES.get(g['field'], g['field'])}"))
-        text = "     ".join(f"{name}: {'ready' if left == 0 else ago(left)}" for left, name in sorted(coming)[:4])
-        self.next_up.setText(text or "Nothing planned. Switch on what you want under Jobs.")
+        coming = sorted(coming)[:4]
+        self.next_up.setVisible(not coming)
+        for i, (name, when) in enumerate(self.next_rows):
+            left, text = coming[i] if i < len(coming) else (None, "")
+            name.setText(text)
+            when.setText("" if left is None else "ready" if left == 0 else ago(left))
+            name.setVisible(left is not None)
+            when.setVisible(left is not None)
 
     # --- planters ---------------------------------------------------------------------
     def planter_page(self):
@@ -430,7 +490,7 @@ class Window(QMainWindow):
             free = next(n for n in (4, 5, 6, 7, 1, 2, 3) if n not in [s["slot"] for s in slots])
             cards.append(button("+  Add a planter", lambda: (
                 slots.append({"slot": free, "kind": "Plastic", "fields": ["Clover"]}),
-                config.save(self.cfg), self.draw_planters())))
+                config.save(self.cfg), self.draw_planters()), "add"))
         self.planter_cards = self.redraw(self.planter_list, self.planter_cards, cards, at=3)
 
     # --- hive -------------------------------------------------------------------------
@@ -444,7 +504,12 @@ class Window(QMainWindow):
         self.bees.setPlaceholderText("Basic, Bumble, Bubble*, Rad      (* = gifted)")
         self.bees.textChanged.connect(lambda t: change("bees", [b.strip() for b in t.split(",") if b.strip()]))
         self.advice = label("", wrap=True)
-        page.section("hive", "Hive colour", "Replaces bees that don't fit your colour, the weakest "
+        self.comb = Comb(330, names=True)
+        picture = card(self.comb, name="well")
+        picture.layout().setAlignment(self.comb, Qt.AlignCenter)
+        page.section("hive", "Your bees", "Read from your hive when Royal Jelly is switched on. You can also "
+                     "type them, bottom left first, with a * for gifted.", self.bees, self.advice, picture)
+        page.section("drop", "Hive colour", "Replaces bees that don't fit your colour, the weakest "
                      "first. Gifted, mythic and event bees are never replaced, and neither is a bee "
                      "it can't read.", card(
             setting("Use my Royal Jelly", "Can't be undone. Off, it only tells you which bee to "
@@ -461,8 +526,7 @@ class Window(QMainWindow):
                 changed=lambda v: change("share", v / 100))),
             setting("Lowest rarity to accept", "", combo(["rare", "epic", "legendary"], h["min_rarity"],
                                                          lambda v: change("min_rarity", v)))),
-            card(label("Your bees, in hive order", "name"),
-                 label("Filled in by itself when it reads your hive.", "muted"), self.bees, self.advice))
+            )
         self.advise()
         return page
 
@@ -473,7 +537,9 @@ class Window(QMainWindow):
         h = self.cfg["hive"]
         bees = [hive.Bee(b.rstrip("*").strip().title(), b.endswith("*")) for b in h["bees"]]
         if not bees:
-            return self.advice.setText("Type your bees to get a suggestion.")
+            self.comb.show_bees([], self.cfg["account"]["bees"])
+            return self.advice.setText("Type your bees to see them here and get a suggestion.")
+        self.comb.show_bees(bees)
         goal = hive.Goal(h["color"], h["share"], h["min_rarity"])
         unknown = [b.name for b in bees if b.name not in hive.BEES]
         i = hive.next_slot(bees, goal, 1)
@@ -694,7 +760,7 @@ class Window(QMainWindow):
             for name in config.setups()]
         if not cards:
             cards.append(label("No saved setups yet.", "muted"))
-        cards.append(button("+  Save what I have now as a setup", self.new_setup))
+        cards.append(button("+  Save what I have now as a setup", self.new_setup, "add"))
         self.setup_cards = self.redraw(self.setup_list, self.setup_cards, cards)
 
     def new_setup(self):
@@ -735,7 +801,7 @@ class Window(QMainWindow):
         self.start_b = button("  Start   F1", self.start, "primary", "play")
         self.pause_b = button("  Pause   F2", self.pause, "ghost", "pause")
         self.stop_b = button("  Stop   F3", self.stop, "ghost", "stop")
-        self.light = Hexagon("#4a4e59", "", 14)
+        self.light = Hexagon("#50657a", "", 16)
         self.status_text = label("")
         box = row(self.start_b, self.pause_b, self.stop_b, self.light, self.status_text, spacing=10)
         box.insertStretch(3, 1)
@@ -754,7 +820,7 @@ class Window(QMainWindow):
         self.stop_b.setEnabled(on)
         paused = on and self.game and self.game.paused.is_set()
         self.pause_b.setText("  Resume   F2" if paused else "  Pause   F2")
-        self.light.color = QColor(HONEY if paused else GOOD if on else "#4a4e59")
+        self.light.color = QColor(HONEY if paused else GOOD if on else "#50657a")
         self.light.update()
 
     def start(self):
@@ -870,12 +936,13 @@ def logo():
 def make_app():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    QFontDatabase.addApplicationFont(str(FONT))
     p = QPalette()
-    for role, color in ((QPalette.Window, "#1f2127"), (QPalette.Base, "#121317"),
-                        (QPalette.Button, "#2b2e37"), (QPalette.ButtonText, "#f1f2f5"),
-                        (QPalette.Text, "#f1f2f5"), (QPalette.WindowText, "#f1f2f5"),
+    for role, color in ((QPalette.Window, BG), (QPalette.Base, WELL),
+                        (QPalette.Button, RAISED), (QPalette.ButtonText, TEXT),
+                        (QPalette.Text, TEXT), (QPalette.WindowText, TEXT),
                         (QPalette.PlaceholderText, MUTED),
-                        (QPalette.Highlight, HONEY), (QPalette.HighlightedText, "#1b1300")):
+                        (QPalette.Highlight, HONEY), (QPalette.HighlightedText, INK)):
         p.setColor(role, QColor(color))
     app.setPalette(p)
     app.setStyleSheet(STYLE)

@@ -1,5 +1,7 @@
 # HoneyLoop
 
+![The Home page: the honeycomb fills with the backpack](docs/home.png)
+
 A Bee Swarm Simulator macro that looks at the screen. A small neural network finds tokens,
 a scoring function picks one, and the bot walks to it.
 
@@ -134,7 +136,7 @@ it hasn't been seen working in the real game yet.
 | Reconnecting after a crash, and starting with the game closed | live |
 | Reading every bee in the hive | live |
 | Hatching with Royal Jelly | built |
-| Vic hop, Mondo hop | joining another server built |
+| Vic hop, Mondo hop | changing servers and searching the fields at night seen live; no Vicious Bee found yet |
 | Alt accounts | built |
 | Graphics quality | read from Roblox's settings; advice only |
 | Robo Bear Challenge, blooms, goo quests | not built |
@@ -157,3 +159,5 @@ is inspired by Revolution Macro; none of its code, images or models are used. Tr
 Story quest titles come from the [Bee Swarm Simulator Wiki](https://bee-swarm-simulator.fandom.com/wiki/Quests).
 
 `BeeSwarmMacro.ahk` is the original fixed-pattern version, kept for comparison.
+
+The headings use the Fredoka font (SIL Open Font License, `honeyloop/ui/fonts/OFL.txt`).

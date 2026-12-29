@@ -39,6 +39,7 @@ def test_join_tries_again_and_falls_back_to_a_public_server(monkeypatch):
     monkeypatch.setattr(server, "open_link", urls.append)
     monkeypatch.setattr(server, "wait_until_in", lambda *a: results.pop(0))
     monkeypatch.setattr(server, "stuck", lambda g: False)
+    monkeypatch.setattr(server, "in_game", lambda g: False)
     monkeypatch.setattr(server.window, "find", lambda: None)
 
     class Never(threading.Event):
@@ -46,6 +47,18 @@ def test_join_tries_again_and_falls_back_to_a_public_server(monkeypatch):
     private = "https://www.roblox.com/share?code=" + "a" * 32 + "&type=Server"
     assert server.join(None, Never(), private, log=lambda *_: None) == 77
     assert "share_links" in urls[0] and urls[-1] == server.link()
+
+
+def test_the_old_server_is_not_taken_for_the_new_one(monkeypatch):
+    screens = [22] * 6 + [None] * 3 + [22] * 4 + ["too late"]
+    monkeypatch.setattr(server.window, "find", lambda: 5)
+    monkeypatch.setattr(server.vision, "disconnected", lambda im: False)
+    monkeypatch.setattr(server.vision, "ui_offset", lambda im: screens.pop(0))
+
+    class Never(threading.Event):
+        def wait(self, _=None): return False
+    grabber = type("G", (), {"grab": lambda self, h: 1})()
+    assert server.wait_until_in(grabber, Never(), leaving=True) == 5 and screens == ["too late"]
 
 
 class Stopped(Exception):

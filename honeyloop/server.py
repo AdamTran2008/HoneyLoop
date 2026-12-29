@@ -57,9 +57,10 @@ def others(seen=(), fetch=None):
     return found
 
 
-def wait_until_in(grabber, stopped, seconds=240):
-    """The window handle once the game has loaded, or None."""
-    end, good = time.time() + seconds, 0
+def wait_until_in(grabber, stopped, seconds=240, leaving=False):
+    """The window handle once the game has loaded, or None. leaving: we are still in another
+    server, so its screen has to disappear before what we see can be the new one."""
+    end, good, gone_by = time.time() + seconds, 0, time.time() + 40
     while time.time() < end and not stopped.wait(0.5):
         hwnd = window.find()
         image = grabber.grab(hwnd) if hwnd else None
@@ -70,7 +71,13 @@ def wait_until_in(grabber, stopped, seconds=240):
             continue
         if vision.disconnected(image):
             return None
-        good = good + 1 if vision.ui_offset(image) is not None else 0
+        inside = vision.ui_offset(image) is not None
+        if leaving:
+            leaving = inside
+            if inside and time.time() > gone_by:
+                return None  # Roblox didn't react to the link
+            continue
+        good = good + 1 if inside else 0
         if good >= 4:
             return hwnd
     return None
@@ -85,11 +92,12 @@ def join(grabber, stopped, private="", server=None, tries=8, log=print):
                 return None
         # A private server can be gone: use a public one for the last tries.
         url = link(private if i < tries - 3 else "", server if i == 0 else None)
+        leaving = in_game(grabber)
         try:
             open_link(url)
         except OSError as e:
             log(f"Couldn't start Roblox ({type(e).__name__})")
-        hwnd = wait_until_in(grabber, stopped, 60 if server and i == 0 else 240)
+        hwnd = wait_until_in(grabber, stopped, 60 if server and i == 0 else 240, leaving)
         if hwnd or stopped.is_set():
             return hwnd
         log(f"Not in the game yet, trying again ({i + 2} of {tries})" if i < tries - 1 else
@@ -97,6 +105,12 @@ def join(grabber, stopped, private="", server=None, tries=8, log=print):
         if stopped.wait(min(5 * 2 ** i, 120)):  # Roblox may be down for a while
             return None
     return None
+
+
+def in_game(grabber):
+    hwnd = window.find()
+    image = grabber.grab(hwnd) if hwnd else None
+    return image is not None and vision.ui_offset(image) is not None
 
 
 def stuck(grabber):

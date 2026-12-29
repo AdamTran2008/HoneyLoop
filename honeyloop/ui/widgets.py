@@ -9,65 +9,71 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFrame,
                                QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-BG, RAIL, CARD, RAISED, LINE = "#16171b", "#121317", "#1f2127", "#2b2e37", "#30333d"
-TEXT, MUTED, HONEY, GOOD, BAD = "#f1f2f5", "#9aa0ad", "#f7b718", "#45c98a", "#ef5b5b"
+from .theme import BAD, BG, BODY, DISPLAY, GOOD, HONEY, INK, LINE, MUTED, PANEL, RAISED, TEXT, WELL
+
 HERE = Path(__file__).parent.as_posix()
 
 STYLE = f"""
-* {{ font-family: 'Segoe UI'; font-size: 14px; color: {TEXT}; outline: none; }}
+* {{ font-family: '{BODY}'; font-size: 14px; color: {TEXT}; outline: none; }}
 QMainWindow, #page, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; }}
 QToolTip {{ background: {RAISED}; color: {TEXT}; border: 1px solid {LINE}; padding: 6px; }}
-#top, #rail, #bar {{ background: {RAIL}; }}
-#top {{ border-bottom: 1px solid #23252c; }} #bar {{ border-top: 1px solid #23252c; }}
-#brand {{ font-size: 17px; font-weight: 700; }}
-#tab {{ border: none; background: transparent; padding: 0 14px; font-size: 14px; font-weight: 600;
-    color: {MUTED}; border-bottom: 3px solid transparent; border-top: 3px solid transparent; }}
+#top, #bar {{ background: {WELL}; }}
+#rail {{ background: {BG}; }}
+#brand {{ font-family: '{DISPLAY}'; font-size: 21px; }}
+#tab {{ border: none; background: transparent; padding: 0 13px; font-family: '{DISPLAY}'; font-size: 16px;
+    color: {MUTED}; border-radius: 10px; }}
 #tab:hover {{ color: {TEXT}; }}
-#tab:checked {{ color: {TEXT}; border-bottom-color: {HONEY}; }}
-#tab:focus {{ color: {HONEY}; }}
-#railbutton {{ border: none; border-radius: 12px; background: transparent; }}
-#railbutton:hover {{ background: {CARD}; }}
-#railbutton:checked {{ background: {RAISED}; }}
+#tab:checked {{ color: {INK}; background: {HONEY}; }}
+#tab:focus:!checked {{ color: {HONEY}; }}
+#railbutton {{ border: none; border-radius: 10px; background: transparent; color: {MUTED};
+    text-align: left; padding: 0 12px; font-weight: 600; }}
+#railbutton:hover {{ color: {TEXT}; }}
+#railbutton:checked {{ background: {RAISED}; color: {TEXT}; }}
 #railbutton:focus {{ border: 1px solid {HONEY}; }}
-#card, #tile {{ background: {CARD}; border: 1px solid #272a32; border-radius: 12px; }}
-#hero {{ background: #26221a; border: 1px solid #4a3d1c; border-radius: 14px; }}
-#h1 {{ font-size: 22px; font-weight: 700; }}
-#h2 {{ font-size: 19px; font-weight: 700; }}
-#value {{ font-size: 21px; font-weight: 700; }}
-#name {{ font-weight: 600; }}
+#card {{ background: {PANEL}; border-radius: 14px; }}
+#well {{ background: {WELL}; border-radius: 18px; }}
+#h1 {{ font-family: '{DISPLAY}'; font-size: 30px; }}
+#h2 {{ font-family: '{DISPLAY}'; font-size: 24px; }}
+#h3 {{ font-family: '{DISPLAY}'; font-size: 17px; }}
+#big {{ font-family: '{DISPLAY}'; font-size: 38px; }}
+#value {{ font-family: '{DISPLAY}'; font-size: 20px; }}
+#name {{ font-weight: 600; font-size: 15px; }}
 #muted {{ color: {MUTED}; font-size: 13px; }}
-#badge {{ background: {RAISED}; color: {MUTED}; border-radius: 9px; padding: 2px 9px; font-size: 12px; }}
-#ready {{ background: #1d3a2c; color: {GOOD}; border-radius: 9px; padding: 2px 9px; font-size: 12px; }}
-#locked {{ background: #3a2424; color: #ff9b9b; border-radius: 9px; padding: 2px 9px; font-size: 12px; }}
-QLineEdit, QPlainTextEdit {{ background: {RAIL}; border: 1px solid {LINE}; border-radius: 8px;
-    padding: 7px 10px; selection-background-color: #6b5312; }}
+#badge, #ready, #locked {{ font-size: 13px; font-weight: 600; }}
+#badge {{ color: {MUTED}; }} #ready {{ color: {GOOD}; }} #locked {{ color: {BAD}; }}
+QLineEdit, QPlainTextEdit {{ background: {WELL}; border: 1px solid {LINE}; border-radius: 9px;
+    padding: 8px 11px; selection-background-color: #7a5d12; }}
+QPlainTextEdit {{ border: none; background: transparent; padding: 0; color: {MUTED}; font-size: 13px; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {HONEY}; }}
-QPlainTextEdit {{ font-family: 'Cascadia Mono', Consolas; font-size: 12px; color: #c9ccd5; }}
-QComboBox {{ background: {RAISED}; border: 1px solid {LINE}; border-radius: 8px;
-    padding: 6px 10px; min-width: 104px; min-height: 20px; }}
-QComboBox:hover {{ background: #343843; }}
-QComboBox:disabled {{ color: #666b77; background: #23252c; }}
+QComboBox {{ background: {RAISED}; border: 1px solid transparent; border-radius: 9px;
+    padding: 6px 11px; min-width: 104px; min-height: 22px; }}
+QComboBox:hover {{ background: #3a5067; }}
+QComboBox:disabled {{ color: {MUTED}; background: {PANEL}; }}
 QComboBox::drop-down {{ border: none; width: 26px; }}
 QComboBox::down-arrow {{ image: url({HERE}/chevron.svg); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{ background: {RAISED}; border: 1px solid {LINE};
-    selection-background-color: #4b4120; padding: 4px; }}
-#primary, #ghost, #danger, #small {{ border-radius: 9px; padding: 10px 16px; font-weight: 600; border: 1px solid transparent; }}
-#primary {{ background: {HONEY}; color: #1d1400; }} #primary:hover {{ background: #ffc93f; }}
-#primary:disabled {{ background: #3a3425; color: #8d7a45; }}
-#ghost, #small {{ background: {RAISED}; }} #ghost:hover, #small:hover {{ background: #383c48; }}
-#ghost:disabled, #small:disabled {{ color: #5d616c; background: #202228; }}
-#small {{ padding: 6px 10px; border-radius: 8px; }}
-#danger {{ background: #3a2226; color: #ff9b9b; }} #danger:hover {{ background: #4b292e; }}
-#danger:disabled {{ color: #5d616c; background: #202228; }}
-#primary:focus, #ghost:focus, #danger:focus, #small:focus {{ border-color: {HONEY}; }}
-#step {{ border: none; background: transparent; font-size: 17px; font-weight: 600; color: {MUTED}; }}
-#step:hover {{ color: {HONEY}; }} #step:disabled {{ color: #4a4e59; }}
-#stepbox {{ background: {RAISED}; border: 1px solid {LINE}; border-radius: 8px; }}
-#stepbox[locked="true"] {{ background: #23252c; }}
+    selection-background-color: #5d4c1d; padding: 4px; }}
+#primary, #ghost, #danger, #small, #add {{ border-radius: 10px; padding: 10px 18px; font-weight: 600;
+    border: 1px solid transparent; }}
+#primary {{ background: {HONEY}; color: {INK}; font-family: '{DISPLAY}'; font-size: 17px; font-weight: 400;
+    padding: 10px 26px; }}
+#primary:hover {{ background: #ffd454; }}
+#primary:disabled {{ background: #55502f; color: #b3a56a; }}
+#ghost, #small {{ background: {RAISED}; }} #ghost:hover, #small:hover {{ background: #3a5067; }}
+#ghost:disabled, #small:disabled {{ color: #60758a; background: {PANEL}; }}
+#small {{ padding: 6px 10px; border-radius: 9px; }}
+#add {{ background: transparent; border: 2px dashed {LINE}; color: {MUTED}; padding: 12px; }}
+#add:hover {{ border-color: {HONEY}; color: {HONEY}; }}
+#danger {{ background: #4a2f38; color: {BAD}; }} #danger:hover {{ background: #5d3841; }}
+#primary:focus, #ghost:focus, #danger:focus, #small:focus, #add:focus {{ border-color: {TEXT}; }}
+#step {{ border: none; background: transparent; font-size: 18px; font-weight: 600; color: {MUTED}; }}
+#step:hover {{ color: {HONEY}; }} #step:disabled {{ color: #50657a; }}
+#stepbox {{ background: {RAISED}; border-radius: 9px; }}
+#stepbox[locked="true"] {{ background: transparent; }}
 #stepvalue {{ background: transparent; border: none; padding: 0; font-weight: 600; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: #3a3e49; border-radius: 3px; min-height: 30px; }}
-QScrollBar::handle:vertical:hover {{ background: #525766; }}
+QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: #4a627a; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
 """
 
@@ -89,6 +95,12 @@ ICONS = {
     "save": '<path d="M6 3.500h12v17l-6-4.500-6 4.500z"/>',
     "home": '<path d="M4 11 12 4l8 7v9h-5.500v-6h-5v6H4z"/>',
     "repeat": '<path d="M4.500 12a7.500 7.500 0 0 1 13-5.100L20 9.500M20 4.500v5h-5M19.500 12a7.500 7.500 0 0 1-13 5.100L4 14.500M4 19.500v-5h5"/>',
+    "spider": '<circle cx="12" cy="14" r="4"/><circle cx="12" cy="8" r="2"/><path d="M8.500 12 4 9V5.500M8 14.500 3.500 15M9 17l-3.500 3.500M15.500 12 20 9V5.500M16 14.500l4.500.5M15 17l3.500 3.500"/>',
+    "paw": '<path d="M12 12.500c-3 0-5.500 2.500-5.500 5 0 3 3.500 2 5.500 2s5.500 1 5.500-2c0-2.500-2.500-5-5.500-5z"/><circle cx="5.500" cy="11" r="1.500"/><circle cx="9.500" cy="6.500" r="1.700"/><circle cx="14.500" cy="6.500" r="1.700"/><circle cx="18.500" cy="11" r="1.500"/>',
+    "sting": '<path d="M12 3c2 5 4 8 4 12l-4 6-4-6c0-4 2-7 4-12zM8.200 13h7.600"/>',
+    "egg": '<path d="M12 3.500c3.500 0 6 6 6 10a6 6.500 0 0 1-12 0c0-4 2.500-10 6-10zM6.500 13l2.500-2 3 2.500 3-2.500 2.500 2"/>',
+    "gift": '<path d="M4.500 11h15v9h-15zM3.500 7.500h17V11h-17zM12 7.500V20M12 7.500C9 7.500 7.500 3.500 10 3.500c1.500 0 2 2 2 4 0-2 .5-4 2-4 2.500 0 1 4-2 4z"/>',
+    "ticket": '<path d="M3.500 7h17v3.500a1.500 1.500 0 0 0 0 3V17h-17v-3.500a1.500 1.500 0 0 0 0-3zM14.500 7v10"/>',
     "chat": '<path d="M4 5h16v11h-9l-4.500 4v-4H4z"/><path d="M8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/>',
     "info": '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8h.01"/>',
     "play": '<path d="M7 5l12 7-12 7z" fill="COLOR"/>',
@@ -115,8 +127,6 @@ def label(text, name=None, wrap=False):
     if name:
         w.setObjectName(name)
     w.setWordWrap(wrap)
-    if name in ("badge", "ready", "locked"):  # a pill, not as tall as its row
-        w.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
     if wrap:  # otherwise a wrapped line claims too little height in a row
         w.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
     return w
@@ -127,7 +137,7 @@ def button(text, slot, name="ghost", image=None, tip=None):
     b.setObjectName(name)
     b.setCursor(Qt.PointingHandCursor)
     if image:
-        b.setIcon(QIcon(icon(image, "#1d1400" if name == "primary" else TEXT, 18)))
+        b.setIcon(QIcon(icon(image, INK if name == "primary" else TEXT, 18)))
     if tip:
         b.setToolTip(tip)
         b.setAccessibleName(tip)
@@ -158,7 +168,7 @@ def card(*items, name="card"):
     f = QFrame(objectName=name)
     box = QVBoxLayout(f)
     box.setContentsMargins(18, 14, 18, 14)
-    box.setSpacing(14)
+    box.setSpacing(16)
     for i in items:
         box.addWidget(i) if isinstance(i, QWidget) else box.addLayout(i)
     return f
@@ -213,16 +223,16 @@ class Toggle(QAbstractButton):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        off, on = QColor("#3a3e49"), QColor(HONEY)
+        off, on = QColor("#40566b"), QColor(HONEY)
         t = self._at
         c = QColor(*(int(a + (b - a) * t) for a, b in zip(off.getRgb()[:3], on.getRgb()[:3])))
         if not self.isEnabled():
-            c = QColor("#2a2d35")
+            c = QColor(RAISED)
         p.setPen(QPen(QColor(TEXT), 1.5) if self.hasFocus() else Qt.NoPen)
         p.setBrush(c)
         p.drawRoundedRect(QRectF(1, 1, 42, 22), 11, 11)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#ffffff" if self.isEnabled() else "#555a66"))
+        p.setBrush(QColor("#ffffff" if self.isEnabled() else "#50657a"))
         p.drawEllipse(QPointF(12 + 20 * t, 12), 8, 8)
 
 
@@ -284,34 +294,6 @@ class Stepper(QFrame):
         self.style().polish(self)
 
 
-class Ring(QWidget):
-    def __init__(self, size=44, width=5, text=False):
-        super().__init__()
-        self.setFixedSize(size, size)
-        self.value, self.width_, self.text = 0.0, width, text
-
-    def set(self, value):
-        value = max(0.0, min(1.0, value))
-        if abs(value - self.value) > 0.002:
-            self.value = value
-            self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        m = self.width_ / 2 + 1
-        area = QRectF(m, m, self.width() - 2 * m, self.height() - 2 * m)
-        p.setPen(QPen(QColor("#383c47"), self.width_))
-        p.drawEllipse(area)
-        if self.value > 0:
-            p.setPen(QPen(QColor(HONEY), self.width_, Qt.SolidLine, Qt.RoundCap))
-            p.drawArc(area, 90 * 16, int(-360 * 16 * self.value))
-        if self.text:
-            p.setPen(QColor(TEXT))
-            p.setFont(QFont("Segoe UI", 15, QFont.Bold))
-            p.drawText(self.rect(), Qt.AlignCenter, f"{self.value:.0%}")
-
-
 class Hexagon(QWidget):
     """A coloured hexagon with a letter: the avatar of a quest giver, and the logo."""
 
@@ -335,7 +317,7 @@ class Hexagon(QWidget):
 
 
 class Page(QWidget):
-    """A tab: round section buttons on the left, that section's cards on the right."""
+    """A tab: its sections by name on the left, the chosen section on the right."""
 
     def __init__(self):
         super().__init__()
@@ -343,24 +325,24 @@ class Page(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         self.side = QFrame(objectName="rail")
-        self.side.setFixedWidth(72)
+        self.side.setFixedWidth(176)
         self.rail = QVBoxLayout(self.side)
-        self.rail.setContentsMargins(12, 16, 12, 16)
-        self.rail.setSpacing(8)
+        self.rail.setContentsMargins(14, 22, 0, 16)
+        self.rail.setSpacing(4)
         self.rail.addStretch()
         self.group, self.stack = QButtonGroup(self), QStackedWidget()
         box.addWidget(self.side)
         box.addWidget(self.stack, 1)
 
-    def section(self, image, title, about, *items):
+    def section(self, image, title, about, *items, short=None):
         inner = QWidget(objectName="page")
         lay = QVBoxLayout(inner)
-        lay.setContentsMargins(26, 20, 26, 22)
+        lay.setContentsMargins(24, 20, 24, 22)
         lay.setSpacing(10)
         lay.addWidget(label(title, "h2"))
         if about:
             lay.addWidget(label(about, "muted", wrap=True))
-            lay.addSpacing(4)
+            lay.addSpacing(6)
         for i in items:
             lay.addWidget(i) if isinstance(i, QWidget) else lay.addLayout(i)
         lay.addStretch()
@@ -370,9 +352,9 @@ class Page(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(inner)
         index = self.stack.addWidget(scroll)
-        b = QPushButton(objectName="railbutton", checkable=True, toolTip=title)
-        b.setFixedSize(48, 48)
-        b.setIconSize(QSize(24, 24))
+        b = QPushButton("  " + (short or title), objectName="railbutton", checkable=True)
+        b.setFixedHeight(42)
+        b.setIconSize(QSize(20, 20))
         images = QIcon()
         images.addPixmap(icon(image, MUTED), QIcon.Normal, QIcon.Off)
         images.addPixmap(icon(image, HONEY), QIcon.Normal, QIcon.On)

@@ -219,10 +219,32 @@ def facing_hives(image):
 
     Seen from the side the wall fills only one half, so the emptier half is the score.
     """
-    h, w = image.shape[:2]
-    b, g, r = (image[int(h * .12):int(h * .45), :, k].astype(int) for k in range(3))
-    gold = (r > 110) & (r - b > 70) & (g > r * .55) & (g < r * .93)
+    gold = _gold(image)
+    w = image.shape[1]
     return float(min(gold[:, :w // 2].mean(), gold[:, w // 2:].mean()))
+
+
+def facing_own_hive(image):
+    """The same when we stand on our own pad: our honeycomb in the middle counts as well, because
+    the last hive has no wall on its left. The right way scores 0.2 or more, others up to 0.18."""
+    gold = _gold(image)
+    w = image.shape[1]
+    return facing_hives(image) + float(min(gold[:, int(w * .36):w // 2].mean(), gold[:, w // 2:int(w * .64)].mean()))
+
+
+def last_hive(image):
+    """Are we on the pad of hive 6, camera at the hives? Nothing golden is left of it, and the
+    honeycomb of hive 5 is on the right."""
+    gold = _gold(image)
+    w = image.shape[1]
+    return bool(facing_own_hive(image) > 0.16 and gold[:, int(w * .22):int(w * .38)].mean() < 0.08
+                and gold[:, int(w * .6):int(w * .8)].mean() > 0.3)
+
+
+def _gold(image):
+    h = image.shape[0]
+    b, g, r = (image[int(h * .12):int(h * .45), :, k].astype(int) for k in range(3))
+    return (r > 110) & (r - b > 70) & (g > r * .55) & (g < r * .93)
 
 
 def pollen_digits(image, offset_y):
@@ -318,7 +340,7 @@ def night(image):
 def night_at_spawn(image):
     """The same, looking at the hives, where snow or wood can hide the grass. On our recordings
     the ground is 108-127 at night and 147-241 by day. None when we aren't looking at them."""
-    if facing_hives(image) < 0.15:
+    if facing_hives(image) < 0.12:
         return None
     h = image.shape[0]
     return bool(np.median(image[h // 2:int(h * .8)].max(axis=2)) < 137)
