@@ -18,7 +18,7 @@ def test_pollen_objectives(text, want):
 
 
 @pytest.mark.parametrize("text", [
-    "Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000", "Defeat 100FireAnts. 91/100",
+    "Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000",
     "Collect 2 Hours of Satisfying Nectar. (0%)", "Match80PairsinMemoryMatchGames. 9/80"])
 def test_things_we_cannot_farm_are_not_fields(text):
     o = objective(text)

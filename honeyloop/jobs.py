@@ -53,6 +53,8 @@ JOBS = {j.key: j for j in (
         note="The egg chick in the hideout next to Brown Bear.", limit=300),
     Job("tunnelbear", "Tunnel Bear", "bosses", 48 * HOUR, "kill", (("gtm", "tunnelbear"),), 10,
         note="One hit from it is a knock-out. Worth it with strong bees.", limit=240),
+    Job("ants", "Ant Challenge", "bosses", 2 * HOUR, "ants", (("gtc", "antpass"),),
+        note="New, still learning. Uses one Ant Pass each time and always keeps your old amulet."),
     Job("clock", "Wealth Clock", "collect", HOUR, "press", (("gtc", "clock"),)),
     Job("treat", "Treat Dispenser", "collect", HOUR, "press", (("gtc", "treatdis"),),
         note="Needs the Roblox group."),
@@ -153,7 +155,8 @@ class Board:
         """Ready tasks: what may interrupt first (it can't wait), then quest kills, then the rest.
         interrupting: only what may stop gathering."""
         cfg, out = self.cfg["jobs"], []
-        kills = wanted_kills(quests) if self.cfg["quests"]["kill"] else []
+        kills = [k for k in wanted_kills(quests)
+                 if self.cfg["quests"]["ants" if k == "ants" else "kill"]]
         keys = kills + [k for k in JOBS if k in cfg["on"] and k not in kills]
         for key in sorted(keys, key=lambda k: k not in cfg["interrupt"] or k not in cfg["on"]):
             job = JOBS.get(key)

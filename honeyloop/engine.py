@@ -5,7 +5,7 @@ Respawning throws away pollen, so it is only allowed when we are lost or carryin
 import time
 from dataclasses import replace
 
-from . import hive, travel
+from . import ants, hive, travel
 from .jobs import HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer
 from .quests import GiverPolicy, State, field_work, next_field
@@ -209,7 +209,8 @@ class Engine:
     def do(self, task):
         job = task.job
         action = {"kill": self.kill, "vicious": self.kill, "press": self.press,
-                  "memory": self.memory, "plant": self.plant, "harvest": self.harvest}[job.kind]
+                  "memory": self.memory, "plant": self.plant, "harvest": self.harvest,
+                  "ants": self.ants}[job.kind]
         for kind, place in task.stops:
             self.status(job.label, place.title())
             result = "unreachable"
@@ -297,6 +298,25 @@ class Engine:
     def press(self, job, place, _=None):
         done = self.game.press_e()
         return {True: "used", False: "no prompt"}[done] if isinstance(done, bool) else done
+
+    def ants(self, job, place, _=None):
+        """Take the free pass if there is one, then play from the pad next to the dispenser."""
+        game = self.game
+        game.press_e()
+        for keys, tiles in (("wd", 12), ("w", 4)):
+            game.hold(set(keys))
+            game.travel(tiles)
+            game.release()
+        game.wait(.6)
+        self.sprinkled = None  # we end at the hive
+        said = ants.play(game, self.detector, self.cfg["priority"])
+        if said is None:
+            return "no prompt"
+        if not said["round"]:
+            return "it didn't start, maybe there is no Ant Pass left"
+        self.log(f"Ant Challenge: round {said['round']}, {said['score']} ants, "
+                 f"{said['pollen']:,} pollen in {said['seconds']} s")
+        return "played"
 
     def memory(self, job, place, _=None):
         if (said := self.press(job, place)) != "used":

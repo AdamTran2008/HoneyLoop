@@ -353,6 +353,10 @@ class Window(QMainWindow):
             setting("Fight bugs for quests", "Goes to the right field when a quest asks for "
                     "Ladybugs, Mantises and so on, even if that bug is off under Jobs.",
                     Toggle(q["kill"], lambda on: self.set("quests", "kill", on), "Fight bugs for quests")),
+            setting("Play the Ant Challenge for quests", "For quests that ask for ants or Ant Field "
+                    "pollen. Uses one of your Ant Passes at most every 2 hours.",
+                    Toggle(q["ants"], lambda on: self.set("quests", "ants", on),
+                           "Play the Ant Challenge for quests")),
             setting("Check progress every", "Opens the quest log to see what is left.",
                     Stepper(q["check_minutes"], 1, 60, suffix=" min", name="Check quests every",
                             changed=lambda v: self.set("quests", "check_minutes", int(v))))),

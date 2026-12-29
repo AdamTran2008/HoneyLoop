@@ -139,6 +139,7 @@ it hasn't been seen working in the real game yet.
 | Vic hop, Mondo hop | changing servers and searching the fields at night seen live; no Vicious Bee found yet |
 | Alt accounts | built |
 | Graphics quality | read from Roblox's settings; advice only |
+| Ant Challenge: dodges mowers and ants, collects pollen, keeps your old amulet | experimental: tested on recordings, the current version has not finished a live round |
 | Robo Bear Challenge, blooms, goo quests | not built |
 
 ## Tests

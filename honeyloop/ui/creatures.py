@@ -100,6 +100,9 @@ DRAWINGS = {
     "tunnelbear": _bear("#8a5a36", "#d8ab7c", '<path d="M11 20C12 8 20 2 32 2s20 6 21 18z" fill="#ffc629"/>'
                         '<rect x="7" y="18" width="50" height="5" rx="2.500" fill="#d99a1c"/>'
                         '<circle cx="32" cy="11" r="5.500" fill="#fff"/>'),
+    "ants": _legs("M20 30L8 22M18 36H6M20 42L8 52M44 30l12-8M46 36h12M44 42l12 10M27 12l-7-8M37 12l7-8", INK, 3.5)
+            + f'<g fill="{INK}"><ellipse cx="32" cy="47" rx="13" ry="14"/><circle cx="32" cy="31" r="9"/>'
+            '<circle cx="32" cy="18" r="11"/></g>' + _eyes(27, 37, 17, 3, "#fff"),
     "clock": '<path d="M14 58l5-9M50 58l-5-9" stroke="#d99a1c" stroke-width="5" stroke-linecap="round"/>'
              '<circle cx="32" cy="31" r="27" fill="#d99a1c"/><circle cx="32" cy="31" r="21" fill="#f7f2e4"/>'
              + _legs("M32 31V17M32 31l10 6", INK, 4) + '<circle cx="32" cy="31" r="3.500" fill="#d99a1c"/>',

@@ -141,7 +141,7 @@ def test_kill_objectives_and_new_givers():
     assert objective("Defeat 5 Ladybugs. 2/5") == Objective("kill", "ladybug", False)
     assert objective("Defeat 3 Rhino Beetles. Complete!") == Objective("kill", "rhino", True)
     assert objective("Defeat 2 Werewolves. 0/2").target == "werewolf"
-    assert objective("Defeat 100 Ants. 0/100").action == "other"
+    assert objective("Defeat 100 Ants. 0/100") == Objective("kill", "ants", False)
     assert giver_of("Treat Tutorial") == "mother" and giver_of("Biology Study") == "science"
     assert giver_of("Rhino Rumble") == "panda" and set(GIVERS) >= {"mother", "science", "riley"}
 

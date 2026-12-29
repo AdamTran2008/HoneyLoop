@@ -20,6 +20,7 @@ check_minutes = 10     # how often to look again while running
 givers = ["black", "brown"]   # in order of priority; see quests.GIVERS for all of them
 check_minutes = 4
 kill = true            # go and fight the bugs that a quest asks for
+ants = false           # play the Ant Challenge when a quest needs it; uses your Ant Passes
 
 [jobs]                 # see jobs.py for every name
 on = []                # what to do whenever it is ready

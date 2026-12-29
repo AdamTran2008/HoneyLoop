@@ -83,6 +83,8 @@ def objective(text):
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
     m = re.search(r"pollen(?:fromthe(\w+))?$", body)
+    if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or m and m[1] == "antfield":
+        return Objective("kill", "ants", finished)  # both are done in the Ant Challenge
     if re.match("(defeat|kill)", body):
         mob = next((job for words, job in MOBS.items() if words in body), None)
         # "Defeat 100 ants" and the like: we know it is a fight, but not one we can do.
