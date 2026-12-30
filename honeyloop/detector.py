@@ -10,17 +10,18 @@ def in_field(x, y, width, height):
 
 
 class Detector:
-    def __init__(self, weights, confidence, imgsz):
+    def __init__(self, weights, confidence, imgsz, sorter=None):
         import torch
         from ultralytics import YOLO
-        self.model = YOLO(str(weights))
+        self.model, self.sorter = YOLO(str(weights)), sorter
         self.args = dict(conf=confidence, imgsz=imgsz, verbose=False,
                          device=0 if torch.cuda.is_available() else "cpu")
 
     def __call__(self, frame):
         r = self.model.predict(frame, **self.args)[0]
         h, w = frame.shape[:2]
-        return [Detection(r.names[int(c)], float(p), float(b[0]), float(b[1]))
-                for b, p, c in zip(r.boxes.xywh.tolist(), r.boxes.conf.tolist(),
-                                   r.boxes.cls.tolist())
-                if in_field(b[0], b[1], w, h)]
+        found = [(b, p, r.names[int(c)]) for b, p, c in zip(
+            r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())
+            if in_field((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, w, h)]
+        names = self.sorter(frame, [b for b, *_ in found]) if self.sorter else [n for *_, n in found]
+        return [Detection(n, p, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for (b, p, _), n in zip(found, names)]

@@ -483,7 +483,8 @@ class Engine:
             if not paid:  # come back for the next free one
                 return free if free is not True and free else "no pass"
             self.log(f"Bought an Ant Pass for {paid} tickets ({self.tickets} so far)")
-        said = ants.play(game, self.detector, self.cfg["priority"])
+        # Staying alive matters more than any token in there.
+        said = ants.play(game, self.detector, {k: min(v, 1.5) for k, v in self.cfg["priority"].items()})
         if said is None:
             return "no prompt"
         self.sprinkled = None  # we are at the hive now
@@ -593,7 +594,7 @@ class Engine:
         game.pollen_changed()
         rose = start
         questing = bool(field_work(self.quests, self.account, self.blocked)[field])
-        held, full, gathered, hopped = (), 0, False, start
+        held, full, gathered, hopped, rare_at = (), 0, False, start, -9e9
         self.status("Gathering", field)
         self.farmed = True
         self.show("field", field, f"Farming {travel.title(field)}", self.why(field))
@@ -608,6 +609,11 @@ class Engine:
                 game.swing(True)
                 held = g.step(found, image.shape[1], image.shape[0])
                 game.hold(held)
+                if g.target and g.target.name == "rare" and now - rare_at > 5:
+                    self.log("Going for a rare drop")
+                    rare_at = now
+                elif g.target and g.target.name == "rare":
+                    rare_at = now
                 bag, spent = game.backpack(), now - start
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now

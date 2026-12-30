@@ -76,14 +76,20 @@ class Gatherer:
             # Still not there: it is behind a wall, or not a token at all.
             self.rest_until, self.target = self.clock + 1.5, None
         best, best_score, same = None, 0.0, False
-        for d in detections if self.clock >= self.rest_until else ():
+        worth = [self.priority.get(d.name, 0.0) for d in detections]
+        for i, d in enumerate(detections if self.clock >= self.rest_until else ()):
             dx, dy = d.x - px, d.y - py
             dist = math.hypot(dx, dy) / height
             if dist < self.cfg["reach"] or self._leaves_leash(dx, dy):
                 continue
-            score = self.priority.get(d.name, 0.0) * d.conf / (dist + 0.15)
+            if not worth[i]:
+                continue
+            # Others right next to it are collected in the same walk.
+            near = sum(w for j, (o, w) in enumerate(zip(detections, worth)) if j != i and math.hypot(
+                o.x - d.x, o.y - d.y) < 0.1 * height)
+            score = (worth[i] + 0.3 * near) * d.conf / (dist + 0.15)
             # Prefer the current target, so we don't dither between two equal tokens.
-            current = bool(self.target) and self.target.name == d.name and math.hypot(
+            current = bool(self.target) and math.hypot(
                 d.x - self.target.x, d.y - self.target.y) < 0.08 * height
             if current:
                 score *= 1.4

@@ -114,7 +114,8 @@ def test_split_never_shares_a_session(tmp_path):
 def test_settings_override_defaults(tmp_path):
     f = tmp_path / "settings.json"
     cfg = load(settings=None)
-    assert set(cfg["priority"]) == set(cfg["classes"])
+    from honeyloop.kinds import GROUPS
+    assert set(cfg["priority"]) == set(cfg["classes"]) | set(GROUPS)
     cfg["account"]["bees"] = 27
     save(cfg, settings=f)
     assert load(settings=f)["account"]["bees"] == 27
@@ -131,3 +132,37 @@ def test_every_quest_giver_has_a_route():
             assert travel.plan("gtq", giver, account), giver
     # Our own routes never use the cannon, whatever the setting says.
     assert ["cannon"] not in travel.plan("gtq", "science", travel.Account(41, 2, 28.0, True))
+
+
+def test_rare_drops_then_links_then_the_rest():
+    pri = load(settings=None)["priority"]
+    order = [tok(800, 500, "rare"), tok(290, 500, "link"), tok(500, 340, "boost"), tok(500, 650, "common")]
+    seen = []
+    while order:
+        g = Gatherer(CFG, pri)
+        g.step(order, W, H)
+        seen.append(g.target.name)
+        order.remove(g.target)
+    assert seen == ["rare", "link", "boost", "common"]
+
+
+def test_a_heap_of_tokens_beats_a_single_one():
+    g = Gatherer(CFG, PRI)
+    g.step([tok(690, 500), tok(300, 500), tok(290, 530), tok(270, 480)], W, H)
+    assert g.target.x < 500
+
+
+def test_a_changing_answer_does_not_make_it_turn_around():
+    g = Gatherer(CFG, load(settings=None)["priority"])
+    g.step([tok(700, 500, "common"), tok(290, 500, "common")], W, H)
+    first = g.target.x
+    g.step([tok(700, 500, "token"), tok(290, 500, "ability")], W, H)
+    assert g.target.x == first
+
+
+def test_cut_stays_square_at_the_edge():
+    import numpy as np
+    from honeyloop.kinds import SIZE, cut
+    img = np.zeros((300, 400, 3), np.uint8)
+    for box in ((-5, -5, 40, 60), (380, 280, 420, 320), (100, 100, 160, 150)):
+        assert cut(img, box).shape == (SIZE, SIZE, 3)

@@ -206,6 +206,15 @@ def test_the_drawn_pages_get_the_plan_and_send_choices_back(window):
         window.world_said(["option", "tickets", 20])
         assert window.saved[-1]["quests"]["tickets"] == 20
         window.world_said(["option", "givers", "nonsense"])
+        window.world_said(["set", "account", "bees", 50])  # not one of its choices
+        window.world_said(["set", "hive", "jelly", 5000])
+        assert window.cfg["account"]["bees"] != 50 and window.cfg["hive"]["jelly"] != 5000
+        window.world_said(["set", "planters", "slots", [{"slot": 5, "kind": "Candy", "fields": ["pinetree"]}]])
+        assert window.saved[-1]["planters"]["slots"] == [{"slot": 5, "kind": "Candy", "fields": ["Pine Tree"]}]
+        window.world_said(["placed", 5, "clover"])
+        assert w.state["planters"]["slots"][0]["field"] == "clover"
+        window.world_said(["job", "on", "clock", True])
+        assert next(j for j in w.state["jobs"] if j["key"] == "clock")["on"]
         assert window.cfg["quests"]["givers"] == ["polar", "black"]
     finally:
         window.world = None
@@ -237,3 +246,16 @@ def test_telling_it_where_a_planter_stands(window):
     assert window.board.planted["5"]["field"] == "rose"
     window.place_planter(slot, "")
     assert not window.board.planted
+
+
+@pytest.mark.parametrize("section,key,value,want", [
+    ("plan", "fields", [["pinetree", 10], ["clover", 5]], [["Pine Tree", 10], ["Clover", 5]]),
+    ("plan", "fields", [], None), ("plan", "fields", [["nowhere", 5]], None), ("plan", "fields", 3, None),
+    ("sprinkler", "slot", 8, None), ("sprinkler", "kind", "golden", "golden"),
+    ("hotbar", "uses", [{"slot": 2, "minutes": 10}], [{"slot": 2, "minutes": 10}]),
+    ("hotbar", "uses", [{"slot": 2}], None), ("hive", "share", .6, .6), ("hive", "hatch", 1, None),
+    ("planters", "slots", [{"slot": 4, "kind": "Gold", "fields": []}], None),
+    ("server", "private", "x", None)])
+def test_drawn_pages_can_only_change_sensible_things(section, key, value, want):
+    from honeyloop.ui import choices
+    assert choices.checked(section, key, value) == want

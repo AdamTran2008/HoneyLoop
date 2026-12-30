@@ -11,7 +11,7 @@ ABILITY = {
     "Red Boost": ("Red_Boost_Token.png", "red bees"), "Blue Boost": ("Blue_Boost_Token.png", "blue bees"),
     "White Boost": ("White_Boost_Token.png", "white bees"), "Haste": ("Haste_Token.png", "Hasty Bee and others"),
     "Honey Gift": ("Honey_Token.png", "Honey Bee and others"), "Focus": ("Focus_Token.png", "Looker Bee and others"),
-    "Token Link": ("Token_Link_Token.png", "Diamond, Ninja, Vector Bee"),
+    "Token Link": ("Token_Link_Token.png", "Music, Rage, Exhausted, Shocked Bee"),
     "Honey Mark": ("Honey_Mark_Token.png", "Honey Bee and others"), "Pollen Mark": ("Pollen_Mark_Token.png", "Carpenter Bee and others"),
     "Rage": ("Rage_Token.png", "Rage, Demon Bee and others"), "Baby Love": ("Baby_Love_Token.png", "Baby Bee"),
     "Melody": ("Melody.png", "Music Bee"), "Inspire": ("Inspire_Token.png", "gifted bees"),

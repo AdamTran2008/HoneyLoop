@@ -20,6 +20,8 @@ reads its memory. Automating a game can still carry account risk; use it at your
   so it never asks for the same quest over and over. You choose which bear comes first.
 - **Knows tokens you don't own.** The AI was also trained on drawn versions of 169 token types.
   See [the checklist](docs/tokens.md).
+- **Rare drops and Token Links first.** A second small network sorts each coin it sees into rare,
+  Token Link, boost, ability or common. When it isn't sure, the coin counts as an ordinary one.
 - **Finishes a field first.** It stays until every objective that field serves is done.
 - **Doesn't throw away pollen.** It walks home, and respawns only when lost or empty.
 - **Measures distance while walking.** It reads haste, Bear Morph and other speed boosts from the screen,
@@ -113,6 +115,17 @@ sessions it never trained on, at the 50% confidence the app uses:
 The "before" numbers in the first row use that model's own setting of 45%. The labels of the real
 images were corrected with help from a newer model, which may favour the current one a little.
 
+### Sorting coins
+
+`models/kinds.pt` is a MobileNetV3-small that sorts the found coins into groups. It learned only from
+drawn coins (`python -m training.kinds`), so these checks on real pictures matter most:
+
+- Other players' photos of rare drops: 19 of 28 recognised as rare.
+- 1,079 coins from HoneyLoop's own recordings: 4 wrongly called rare.
+
+How sure it must be (80% for rare) was chosen on these same pictures, so expect a little less in
+new ones.
+
 ## Status
 
 "Live" means seen working in the real game. "Built" means the code and its unit tests exist, but
@@ -138,7 +151,8 @@ it hasn't been seen working in the real game yet.
 | Red cannon routes, chosen from your discovered bee types | built |
 | Boosters only for quests, then farming the boosted field | built |
 | Looking for a planter that is already placed | built |
-| Drawn Home and Quests pages (needs Edge's engine, part of Windows 11) | checked in the real window; plain pages otherwise |
+| Going for rare drops and Token Links first | built; sorting checked on real pictures |
+| Drawn pages for everything but Settings (needs Edge's engine, part of Windows 11) | checked in the real window; plain pages otherwise |
 | Planters | placing live; harvesting built |
 | Sprinklers | live; other hotbar items built |
 | Discord messages and control | built; checked against Discord's servers, not in a real channel |

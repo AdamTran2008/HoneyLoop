@@ -17,7 +17,11 @@ def load_detector(cfg):
     if not weights.exists():
         return None
     from .detector import Detector
-    return Detector(weights, d["confidence"], d["imgsz"])
+    sorter = None
+    if (ROOT / d["kinds"]).exists():
+        from .kinds import Sorter
+        sorter = Sorter(ROOT / d["kinds"])
+    return Detector(weights, d["confidence"], d["imgsz"], sorter)
 
 
 def watch(cfg):

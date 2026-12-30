@@ -13,10 +13,10 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
                                QWidget)
 
 from . import config, discord, hive, keys, remote, server, stats
-from .jobs import JOBS, PLANTERS, Board
+from .jobs import HOUR, JOBS, PLANTERS, Board
 from .quests import GIVERS, State, reason
 from .travel import CANNON_TYPES, FIELD_BEES, key_of, title
-from .ui import world
+from .ui import choices, world
 from .ui.art import BLUE, RARITY, RED, WHITE, Badge, Comb, Face, Patch
 from .ui.creatures import Creature, picture
 from .ui.pickers import Choice, FieldPicker, Hotbar, Tally, cell, tool
@@ -60,6 +60,9 @@ def ago(seconds):
     if seconds < 3600:
         return f"{seconds // 60} min"
     return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
+DRAWN = {0: "home", 1: "gather", 2: "quests", 3: "jobs", 4: "planters", 5: "hive", 7: "unlocks"}
 
 
 class Bridge(QObject):
@@ -127,14 +130,15 @@ class Window(QMainWindow):
         for name, make in (("Home", self.home_page), ("Gather", self.gather_page),
                            ("Quests", self.quest_page), ("Jobs", self.jobs_page),
                            ("Planters", self.planter_page), ("Hive", self.hive_page),
-                           ("Settings", self.settings_page)):
+                           ("Settings", self.settings_page), ("Unlocks", Page)):
             i = self.pages.addWidget(make())
             b = QPushButton(name, objectName="tab", checkable=True, checked=i == tab)
             b.setFixedHeight(36)
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=0, i=i: self.open_page(i))
             self.tab_group.addButton(b, i)
-            tabs.addWidget(b)
+            tabs.insertWidget(tabs.count() - (name == "Unlocks"), b)
+            b.setVisible(self.web or name != "Unlocks")  # it has no plain page
         tabs.addStretch()
         self.tab = tab
         if self.web:
@@ -156,17 +160,18 @@ class Window(QMainWindow):
 
     # --- the drawn pages ----------------------------------------------------------------
     def open_page(self, i):
-        """Home and Quests are drawn by the web view, if this computer has one."""
+        """All pages but Settings are drawn by the web view, if this computer has one."""
         self.tab = i
-        drawn = self.world and i in (0, 2)
+        self.tab_group.button(i).setChecked(True)
+        drawn = self.world and i in DRAWN
         self.pages.setCurrentWidget(self.world) if drawn else self.pages.setCurrentIndex(i)
         if drawn:
             self.show_world()
 
     def no_web(self):
-        """Edge's engine is missing or broken: use the plain Home and Quests pages."""
+        """Edge's engine is missing or broken: use the plain pages."""
         self.web, self.world = False, None
-        self.build(self.tab)
+        self.build(self.tab if self.tab < 7 else 0)
 
     def show_scene(self, new):
         if cheer := new.pop("cheer", None):
@@ -197,7 +202,7 @@ class Window(QMainWindow):
         def item(kind, place, title, why):
             return {"kind": kind, "place": place, "title": title, "why": why, "art": self.art_of(title)}
         self.world.show_state({
-            "page": "quests" if self.tab == 2 else "home", "run": state, "message": self.state[1],
+            **self.settings_state(bees), "page": DRAWN.get(self.tab, "home"), "run": state, "message": self.state[1],
             "title": s.get("title") or self.state[0], "why": s.get("why", ""), "kind": s.get("kind"),
             "place": s.get("place"), "via": s.get("via", ""), "seconds": s.get("seconds", 0),
             "art": self.art_of(s.get("title", "")), "next": [item(*n) for n in s.get("next", [])],
@@ -210,6 +215,39 @@ class Window(QMainWindow):
             "options": {k: self.cfg["quests"][k] for k in ("kill", "ants", "tickets", "check_minutes")},
             "fields": {k: {"locked": bees < BEES_NEEDED[k], "why": self.field_note(k, quests)} for k in NAMES},
             "news": [(t[:5], t[10:], tone(t[10:])) for t in self.lines[-60:]]})
+
+    def settings_state(self, bees):
+        """What the drawn setting pages show."""
+        c, now, on = self.cfg, self.board.now(), self.cfg["jobs"]
+        jobs = []
+        for j in JOBS.values():
+            left = min(self.board.ready_in(j, s[1] if j.group == "bugs" else None) for s in j.stops)
+            jobs.append({"key": j.key, "group": j.group, "label": j.label, "on": j.key in on["on"],
+                         "note": j.note, "now": j.key in on["interrupt"], "locked": bees < j.bees,
+                         "when": f"needs {j.bees} bees" if bees < j.bees else "ready" if left == 0 else f"in {ago(left)}"})
+        slots = []
+        for s in c["planters"]["slots"]:
+            p = self.board.planted.get(str(s["slot"]))
+            left = max(0, p["ready"] - now) if p else 0
+            whole = PLANTERS.get(p["kind"] if p else "", 4) * HOUR
+            slots.append({"slot": s["slot"], "kind": s["kind"], "fields": [key_of(f) for f in s["fields"]],
+                          "field": p["field"] if p else "", "ready": bool(p) and left == 0, "left": ago(left),
+                          "grown": round(100 * max(0, 1 - left / whole))})
+        h = c["hive"]
+        owned = [hive.Bee(b.rstrip("*").strip().title(), b.endswith("*")) for b in h["bees"]]
+        kinds = [hive.BEES.get(b.name, (None, None)) for b in owned]
+        return {
+            "jobs": jobs, "jobset": {k: on[k] for k in ("respawn_bonus", "boost_for_quests")},
+            "plan": {"fields": [[key_of(f), m] for f, m in c["plan"]["fields"]], "uses": c["hotbar"]["uses"],
+                     "max_backpack": c["plan"]["max_backpack"], "sprinkler": dict(c["sprinkler"])},
+            "planters": {"on": c["planters"]["on"], "interrupt": c["planters"]["interrupt"], "slots": slots,
+                         "kinds": {k: PLANTER_COLOR.get(k, "#8fd36c") for k in PLANTERS}},
+            "hiveset": {**{k: h[k] for k in ("color", "share", "min_rarity", "hatch", "jelly", "every_minutes")},
+                        "list": [{"name": b.name, "gifted": b.gifted, "rarity": r, "color": color}
+                                 for b, (r, color) in zip(owned, kinds)],
+                        "next": hive.next_slot(owned, hive.Goal(h["color"], h["share"], h["min_rarity"]), 1)
+                        if owned else None},
+            "types": c["account"]["types"]}
 
     @staticmethod
     def art_of(title):
@@ -231,9 +269,17 @@ class Window(QMainWindow):
         elif kind == "line" and set(rest[0]) <= set(GIVERS):
             self.set("quests", "givers", list(rest[0]))
             self.draw_givers()
-        elif kind == "option" and rest[0] in ("kill", "ants", "tickets", "check_minutes"):
-            old = self.cfg["quests"][rest[0]]
-            self.set("quests", rest[0], type(old)(rest[1]))
+        elif kind == "job" and rest[0] in ("on", "now") and rest[1] in JOBS:
+            self.choose("on" if rest[0] == "on" else "interrupt", rest[1], bool(rest[2]))
+        elif kind == "placed":
+            slot = next((s for s in self.cfg["planters"]["slots"] if s["slot"] == rest[0]), None)
+            if slot and (rest[1] == "" or rest[1] in NAMES):
+                self.place_planter(slot, rest[1])
+        elif kind in ("set", "option"):
+            section, key, value = rest if kind == "set" else ("quests", *rest)
+            value = choices.checked(section, key, value)
+            if value is not None:
+                self.set(section, key, value)
         self.show_world()
 
     def set(self, section, key, value):
@@ -1096,7 +1142,7 @@ class Window(QMainWindow):
             if self.gathering:
                 self.big_detail.setText(f"Here for {ago(time.time() - self.gathering[1])}.")
             self.show_dues()
-            if self.tab in (0, 2):
+            if self.tab in DRAWN:
                 self.show_world()
             every = self.cfg["discord"]["report_minutes"] * 60
             if self.started and every and time.time() - self.reported >= every:

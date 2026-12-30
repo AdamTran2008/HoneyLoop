@@ -66,10 +66,17 @@ max_backpack = 95
 max_minutes_without_convert = 20   # only used if the backpack can't be read
 
 [priority]             # 0 = detect but never walk to it
-token = 1.0
+rare = 6.0             # eggs, jellies, tickets, glitter, extracts, planters, beequips, stickers ...
+link = 4.0             # Token Link: collects the other ability tokens around you
+boost = 2.0            # Haste, Focus, field boosts, marks
+ability = 1.0
+common = 1.0           # treats, berries, seeds
+token = 1.0            # the AI wasn't sure what it is
+nothing = 0.2          # probably not a token
 
 [detect]
-model = "models/best.pt"
+model = "models/best.pt"   # finds tokens
+kinds = "models/kinds.pt"  # sorts them into the groups above
 confidence = 0.5
 imgsz = 960
 

@@ -24,7 +24,7 @@ HoneyLoop looks for the coin, not its name, so new tokens in the same style can 
 | Haste | Hasty Bee and others | 50% |
 | Honey Gift | Honey Bee and others | 50% |
 | Focus | Looker Bee and others | 100% |
-| Token Link | Diamond, Ninja, Vector Bee | 100% |
+| Token Link | Music, Rage, Exhausted, Shocked Bee | 100% |
 | Honey Mark | Honey Bee and others | 75% |
 | Pollen Mark | Carpenter Bee and others | 50% |
 | Rage | Rage, Demon Bee and others | 75% |

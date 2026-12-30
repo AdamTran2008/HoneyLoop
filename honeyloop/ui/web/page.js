@@ -6,8 +6,9 @@ let S = {quests: [], next: [], line: [], fields: {}, news: [], givers: {}}, who 
 const big = n => n >= 1e9 ? +(n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? +(n / 1e3).toFixed(1) + 'k' : n.toLocaleString('en');
 const pct = g => g.done ? 100 : g.need ? Math.min(99, 100 * g.have / g.need) : 0;
 const bar = g => `<div class="gl"><b>${esc(g.name)}</b><span>${g.done ? 'done' : g.need ? `${big(g.have)} of ${big(g.need)}` : 'not done yet'}</span></div><div class="bar ${g.done ? 'done' : ''}"><i style="width:${pct(g)}%"></i></div>`;
-/* Only touch the page where something changed: this runs twice a second. */
-const seen = {}, draw = (id, html) => { if (seen[id] !== html) { seen[id] = html; $(id).innerHTML = html; return true; } };
+/* Only touch the page where something changed, and never a list or text box that is in use. */
+const busy = id => { const a = document.activeElement; return a && /SELECT|INPUT/.test(a.tagName) && $(id).contains(a); };
+const seen = {}, draw = (id, html) => { if (seen[id] !== html && !busy(id)) { seen[id] = html; $(id).innerHTML = html; return true; } };
 const text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent = t; } };
 
 /* ---- where things are on the mountain ---- */
@@ -103,9 +104,3 @@ $('detail').onclick = e => e.target.id == 'drop' && setLine(S.line.filter(k => k
 $('away').onclick = e => { const b = e.target.closest('[data-add]'); if (b) { who = b.dataset.add; setLine([...S.line, who]); } };
 $('opts').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; S.options[k] = b.dataset.v == null ? !S.options[k] : +b.dataset.v; say('option', k, S.options[k]); line(); };
 
-globalThis.HL = {
-  show(s) { const c = s.cheer; delete s.cheer; Object.assign(S, s); still = !!S.still; document.body.classList.toggle('still', still);
-    for (const p of ['home', 'quests']) $('pg-' + p).hidden = p != S.page; S.page == 'quests' ? line() : home(); if (c) cheer(c); },
-  take() { return JSON.stringify(out.splice(0)); },
-};
-$('bub').style.opacity = 0; put(...from); requestAnimationFrame(tick);

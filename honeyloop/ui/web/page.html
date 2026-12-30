@@ -12,8 +12,16 @@ __CSS__</style></head><body>
 <section id="pg-quests" hidden><div class="stage sunset"><div class="ttl ink"><h1>The quest line</h1><p>The bear in front picks the field. Drag bears, or use the arrows, to change the line.</p></div><div class="line" id="bears"></div></div><div id="detail"></div>
 <div id="resting"><h2>Not in the line</h2><div class="away" id="away"></div></div>
 <div><h2>How it works</h2><div class="opts" id="opts"></div></div></section>
+<section id="pg-gather" hidden><div class="stage meadow"><div class="ttl"><h1>When no quest needs anything</h1><p>It farms these fields in turn. Quests always come first.</p></div>
+<div class="gwrap"><div><div class="gfield"><svg id="gmap" viewBox="0 0 740 330" role="img" aria-label="Field with your sprinklers"></svg></div><div class="panel" id="bagset" style="margin-top:34px"></div></div>
+<div class="gside"><h2>Farm in this order</h2><div id="order"></div><h2>Your sprinkler</h2><div class="chips" id="kinds"></div><div id="sslot"></div><h2>Items to use while farming</h2><div id="uses"></div></div></div></div></section>
+<section id="pg-jobs" hidden><div class="stage fair"><svg class="bulbs" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden="true" id="bulbs"></svg><div class="ttl"><h1>The night fair</h1><p>Light a stall and HoneyLoop visits it on its next trip home. "Go at once" stops farming as soon as it is ready.</p></div><div id="stalls"></div></div></section>
+<section id="pg-planters" hidden><div class="stage house"><div class="ttl"><h1>The greenhouse</h1><p>Every planter, where it stands and how it is growing.</p></div><div class="shelf" id="pots"></div><div class="panel" id="potset"></div></div></section>
+<section id="pg-hive" hidden><div class="stage comb"><div class="ttl ink"><h1 id="ht"></h1><p id="hp"></p></div><div class="hwrap"><svg id="wall" viewBox="-16 0 876 520" role="group" aria-label="Your bees"></svg><div class="hside"><h2>Which colour?</h2><div class="chips" id="cols"></div><div id="bee"></div></div></div></div><div class="opts" id="hiveset"></div><label class="l"><span>Your bees are read from the hive when Royal Jelly is on. You can also type them, bottom left first, with a * for gifted.</span><input type="text" id="typed" placeholder="Basic, Bumble, Bubble*, Rad"></label></section>
+<section id="pg-unlocks" hidden><div class="stage space"><div class="ttl"><h1 id="uh"></h1><p>New types of bees open new cannons. HoneyLoop reads this from your Bee Menu and uses the red cannon wherever it is faster.</p></div><svg id="trail" viewBox="0 0 1200 430" role="img" aria-label="Path of bee types with cannons at 12, 16 and 25"></svg><div class="chips mid" id="fire"></div></div><div><h2>What your bees open</h2><div class="rows" id="opens"></div></div></section>
 <div id="cheer" hidden><div><span id="cf"></span><h1 id="ct"></h1><p id="cp"></p></div></div>
 <script>{
 __ART__
 __JS__
+__PAGES__
 }</script></body></html>

@@ -16,11 +16,13 @@ WEB = Path(__file__).parent / "web"
 
 def page():
     """The whole page as one text."""
-    parts = {n: (WEB / n).read_text("utf-8") for n in ("page.html", "page.css", "page.js", "art.js")}
+    parts = {n: (WEB / n).read_text("utf-8") for n in ("page.html", "page.css", "page.js", "pages.js",
+                                                              "bridge.js", "art.js")}
     font = base64.b64encode(Path(FONT).read_bytes()).decode()
     art = parts["art.js"].replace("__ART__", json.dumps(DRAWINGS))
     out = parts["page.html"].replace("__ART__", art).replace("__CSS__", parts["page.css"])
-    return out.replace("__JS__", parts["page.js"]).replace("__FONT__", (
+    return out.replace("__JS__", parts["page.js"]).replace(
+        "__PAGES__", parts["pages.js"] + parts["bridge.js"]).replace("__FONT__", (
         f"@font-face{{font-family:Fredoka;font-weight:300 700;src:url(data:font/ttf;base64,{font})}}"))
 
 

@@ -5,6 +5,7 @@ __pycache__/
 /runs/
 *.pt
 !/models/best.pt
+!/models/kinds.pt
 settings.json
 discord.json
 *.tmp
