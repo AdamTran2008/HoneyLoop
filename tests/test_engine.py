@@ -175,7 +175,7 @@ class FakeGame(Keys):
     def at_last_hive(self): return False
     def press_e(self): return True
 
-    def talk(self):
+    def talk(self, name=None):
         self.talks += 1
         self.home = False
         return True
@@ -312,7 +312,7 @@ def test_messages_for_discord():
     e, said = engine(g), []
     e.notify = lambda *a: said.append(a)
 
-    def talk():
+    def talk(name=None):
         g.quests = lambda _: [quest(State.ACTIVE, want("Clover"), title="New")]
         return True
     g.talk = talk

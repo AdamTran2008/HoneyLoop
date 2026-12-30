@@ -161,7 +161,7 @@ def test_a_quest_handed_in_is_celebrated():
     g, seen = FakeGame(lambda g: [quest(State.COMPLETE, want("Clover", True), title="Old")]), []
     e = engine(g)
     e.scene = seen.append
-    g.talk = lambda: setattr(g, "quests", lambda _: [quest(State.ACTIVE, want("Clover"), title="New")]) or True
+    g.talk = lambda name=None: setattr(g, "quests", lambda _: [quest(State.ACTIVE, want("Clover"), title="New")]) or True
     e.read_quests()
     for _ in range(3):
         e.visit_givers()
@@ -241,3 +241,29 @@ def test_harvests_its_own_planter_when_it_comes_by():
     g.answer = lambda w: "still growing"
     e.pass_planter("plastic", "pinetree")
     assert e.board.planted["4"]["field"] == "pinetree"
+
+
+def test_spirit_bear():
+    from honeyloop.questlog import STORY, giver_of
+    assert giver_of("Spirit's Starter") == giver_of("The Wind And Its Ways") == "spirit"
+    for giver, titles in STORY.items():  # no title may be taken for another bear's
+        assert all(giver_of(t) == giver for t in titles if giver == "spirit")
+    assert giver_of("Spirit of Springtime") == "black"
+    few, enough = (travel.Account(n, 2, 28.0, False) for n in (34, 35))
+    with pytest.raises(travel.RouteError):
+        travel.plan("gtq", "spirit", few)
+    assert travel.plan("gtq", "spirit", enough) == travel.plan("gtc", "extrememm", enough)
+
+
+def test_only_presses_e_when_the_prompt_names_her(monkeypatch):
+    from honeyloop.game import Game
+    g, pressed = Game.__new__(Game), []
+    says = ["play extreme memory match"]
+    g.has_prompt, g.prompt_text = lambda: True, lambda: says[0]
+    g.tap, g.down, g.up = pressed.append, lambda k: None, lambda k: None
+    g.travel = g.wait = lambda n: None
+    assert g.talk("spirit") is False and not pressed
+    says[0] = "talk to spirit bear"
+    g.frame = lambda: np.zeros((1008, 1920, 3), np.uint8)
+    monkeypatch.setattr("honeyloop.game.vision.find", lambda *a: None)
+    assert g.talk("spirit") and pressed == ["e"]

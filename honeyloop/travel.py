@@ -19,8 +19,9 @@ CANNON_TYPES = 25  # different bees ever discovered before the red cannon can be
 OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b,
        ">=": lambda a, b: a >= b, "=": lambda a, b: a == b}
 
-# Natro has no route to these quest givers. Ours start at the end of the route to a field near
-# them, and use walls to line up again on the way.
+GIVER_BEES = {"spirit": 35}  # quest givers behind a gate
+# Natro has no route to these quest givers. Ours start at the end of the route to a field (or
+# something else) near them, and use walls to line up again on the way.
 VIA = {
     "mother": ("sunflower", [["walk", 16, ["d"]], ["tap", "rotright", 2], ["walk", 12, ["d"]],
                              ["walk", 4, ["w"]]]),
@@ -30,6 +31,7 @@ VIA = {
                           ["walk", 20, ["w"]], ["walk", 10.5, ["s"]], ["walk", 5, ["d"]],
                           ["walk", 38, ["w"]], ["walk", 1, ["s"]], ["walk", 7, ["d"]],
                           ["walk", 4, ["w"]], ["walk", 4, ["d"]], ["walk", 2, ["w"]]]),
+    "spirit": ("extrememm", []),  # she stands right in front of it
 }
 
 
@@ -78,9 +80,11 @@ def _flatten(ops, account):
 def plan(kind, place, account):
     """kind: gtf = to field, wf = field to hive, gtq = to quest giver."""
     if kind == "gtq" and place in VIA:
-        field, rest = VIA[place]
+        near, rest = VIA[place]
+        if account.bees < GIVER_BEES.get(place, 0):
+            raise RouteError(f"{place} needs {GIVER_BEES[place]} bees")
         # Always on foot: the cannon lands somewhere else in the field.
-        return plan("gtf", field, replace(account, red_cannon=False)) + rest
+        return plan("gtf" if near in FIELD_BEES else "gtc", near, replace(account, red_cannon=False)) + rest
     route = DATA["routes"].get(kind, {}).get(key_of(place))
     if route is None:
         raise RouteError(f"no {kind} route for {place}")

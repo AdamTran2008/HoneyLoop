@@ -138,10 +138,14 @@ class Engine:
         self.avoid.add((kind, key_of(place)))
         self.log(f"The red cannon route to {place} went wrong, so I'll walk there from now on")
 
+    CAREFUL = {"spirit"}  # the Extreme Memory Match beside her costs 25 million honey
+
     def visit_givers(self):
         """Called at the hive with an empty backpack, so respawning afterwards is free."""
         for giver in [q.giver for q in self.quests]:
             q = next(x for x in self.quests if x.giver == giver)  # as last read
+            if self.account.bees < travel.GIVER_BEES.get(giver, 0):
+                continue
             visit = self.givers.should_visit(q, self.clock())
             if not visit and self.givers.wants(q, self.clock()):
                 self.read_quests([giver])  # confirm before spending a trip
@@ -156,10 +160,11 @@ class Engine:
             talked = False
             try:
                 self.go("gtq", q.giver)
-                talked = self.game.talk()
+                only = q.giver if q.giver in self.CAREFUL else None
+                talked = self.game.talk(only)
                 if talked and done:  # that handed it in; asking again gets the next one
                     self.game.wait(1.5)
-                    self.game.talk()
+                    self.game.talk(only)
                 if not talked:
                     self.log(f"{q.giver}: reached the end of the route but saw no prompt")
             except RouteError as e:

@@ -145,6 +145,7 @@ it hasn't been seen working in the real game yet.
 | Walking without the red cannon | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower, Strawberry, Bamboo, Spider, Pumpkin; other fields built |
 | Black, Mother, Science and Panda Bear | live |
 | Polar Bear | live |
+| Spirit Bear | built: pollen tasks only, no goo or Wind Shrine donations; the walk to her isn't tested yet |
 | Brown Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
 | Bug runs: Ladybugs, Rhino Beetles, Spider, Werewolf, Mantises at Pine Tree | live |
 | Other bugs | built |

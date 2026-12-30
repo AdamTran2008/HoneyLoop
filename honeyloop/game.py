@@ -487,13 +487,20 @@ class Game:
         """The kind of our own planter that we could harvest right here ("candy"), or None."""
         if not self.has_prompt():
             return None
-        image = self.frame()
-        y, mid = self.offset_y(image), image.shape[1] // 2
-        text = " ".join(l.text for l in self.reader(image[y:y + 125, mid - 300:mid + 300].copy())).lower()
-        m = re.search(r"harvest\s*the\s*(\w+?)\s*planter", text)
+        m = re.search(r"harvest\s*the\s*(\w+?)\s*planter", self.prompt_text())
         return m and m[1]
 
-    def seek(self):
+    def prompt_text(self):
+        """What the "press E" box says, in small letters."""
+        image = self.frame()
+        y, mid = self.offset_y(image), image.shape[1] // 2
+        return " ".join(l.text for l in self.reader(image[y:y + 125, mid - 300:mid + 300].copy())).lower()
+
+    def prompts(self, name):
+        """Is there a prompt, and does it have this word in it? Any prompt will do without a word."""
+        return self.has_prompt() and (not name or name in self.prompt_text())
+
+    def seek(self, name=None):
         """A route can end a few steps beside the thing. Feel around for its prompt: forwards (also
         up a ladder) at some places to the left, then to the right."""
         moved = [0, 0]
@@ -505,7 +512,7 @@ class Game:
                 finally:
                     self.up(key)
                 moved[0 if key == "w" else 1] += tiles if key != "a" else -tiles
-                if self.has_prompt():
+                if self.prompts(name):
                     self.wait(0.2)
                     self.sought = f"{moved[0]} forwards, {abs(moved[1])} {'left' if moved[1] < 0 else 'right'}"
                     return True
@@ -755,9 +762,10 @@ class Game:
         self.wait(0.35)
         return True
 
-    def talk(self):
-        """Press E at a quest giver and click through the dialogue."""
-        if not self.has_prompt() and not self.seek():
+    def talk(self, name=None):
+        """Press E at a quest giver and click through the dialogue. With a name, only a prompt that
+        says that name is pressed: something expensive may stand right beside it."""
+        if not self.prompts(name) and not self.seek(name):
             return False
         self.tap("e")
         self.wait(2)

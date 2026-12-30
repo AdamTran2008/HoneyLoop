@@ -18,6 +18,7 @@ GIVERS = {
     "panda": ("Panda Bear", "#e8e8ea", "Bug kills, then ants. HoneyLoop does the bugs."),
     "science": ("Science Bear", "#6fb7d9", "Pollen and tokens. Needs 10 bees."),
     "polar": ("Polar Bear", "#a9d8f5", "Pollen and bug kills. Repeats forever."),
+    "spirit": ("Spirit Bear", "#7b7c78", "Big pollen quests. Needs 35 bees. Goo and donations are up to you."),
     "bucko": ("Bucko Bee", "#4c8dff", "Blue fields and bugs. Needs his translator."),
     "riley": ("Riley Bee", "#e5484d", "Red fields and bugs. Needs his translator."),
 }
