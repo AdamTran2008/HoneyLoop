@@ -101,7 +101,7 @@ def test_used_up_planter_is_looked_for_once(monkeypatch):
     g = FakeGame(lambda g: [])
     e, went = engine(g, bees=41), places(monkeypatch)
     e.cfg["planters"].update(on=True, slots=[MINE])
-    g.slot_count, g.press_e, g.answer = lambda n: 0, lambda: False, lambda w: None
+    g.slot_count, g.press_e, g.answer = lambda n: 0, lambda *words: False, lambda w: None
     e.do_jobs()
     assert not went  # farming comes first
     e.farmed = True
@@ -114,6 +114,7 @@ def test_used_up_planter_is_looked_for_once(monkeypatch):
     e.do_jobs()
     assert not went and "5" in e.board.searched
     g.slot_count, g.time = lambda n: 1, g.time + 3600  # one came back: plant it again
+    e.trip = e.clock()
     e.do_jobs()
     assert went and "5" not in e.board.searched
 
@@ -178,10 +179,11 @@ def test_feels_around_for_a_prompt_that_the_route_missed():
         for k in held:
             at[k] += tiles
     g.travel = travel
+    g.prompt_text = lambda: "e use the thing"
     g.has_prompt = lambda: at["d"] - at["a"] == 2
-    assert g.seek() and g.sought.endswith("2 right") and not held
+    assert g.seek("use") and g.sought.endswith("2 right") and not held
     g.has_prompt = lambda: False
-    assert not g.seek() and not held
+    assert not g.seek("use") and not held
 
 
 def test_a_sunflower_line_read_with_a_stray_letter():
@@ -232,7 +234,7 @@ def test_harvests_its_own_planter_when_it_comes_by():
     g = FakeGame(lambda g: [])
     e, pressed = engine(g, bees=41), []
     e.cfg["planters"].update(on=True, slots=[{"slot": 4, "kind": "Plastic", "fields": ["Clover"]}])
-    g.press_e = lambda seek=True: pressed.append(1) or True
+    g.press_e = lambda *words, seek=True: pressed.append(1) or True
     g.answer = lambda w: None
     e.pass_planter("candy", "pinetree")  # not one of ours in the list
     assert not pressed
@@ -252,7 +254,8 @@ def test_spirit_bear():
     few, enough = (travel.Account(n, 2, 28.0, False) for n in (34, 35))
     with pytest.raises(travel.RouteError):
         travel.plan("gtq", "spirit", few)
-    assert travel.plan("gtq", "spirit", enough) == travel.plan("gtc", "extrememm", enough)
+    there = travel.plan("gtc", "extrememm", enough)
+    assert travel.plan("gtq", "spirit", enough)[:len(there)] == there
 
 
 def test_only_presses_e_when_the_prompt_names_her(monkeypatch):
@@ -267,3 +270,78 @@ def test_only_presses_e_when_the_prompt_names_her(monkeypatch):
     g.frame = lambda: np.zeros((1008, 1920, 3), np.uint8)
     monkeypatch.setattr("honeyloop.game.vision.find", lambda *a: None)
     assert g.talk("spirit") and pressed == ["e"]
+
+
+def test_never_sends_a_trade_request():
+    from honeyloop.game import Game
+    g = Game.__new__(Game)
+    g.has_prompt = lambda: True
+    for text, ok in (("e trade with redfieldbooster", False), ("e use the red field booster", True), ("", False),
+                     ("e request a trade", False), ("e talk to polar bear", False)):
+        g.prompt_text = lambda text=text: text
+        assert g.prompts("field", "booster") is ok, text
+    g.has_prompt = lambda: False
+    assert not g.prompts("booster")
+
+
+def test_cancels_a_trade_and_never_accepts(monkeypatch):
+    from types import SimpleNamespace
+    from honeyloop.game import Game
+    g, clicks = Game.__new__(Game), []
+    g.frame, g.wait = lambda: np.zeros((1009, 1920, 3), np.uint8), lambda s: None
+    g.mouse = lambda x, y, click=False: clicks.append((x, y))
+
+    def box(x, y):
+        return [[x, y], [x + 80, y], [x + 80, y + 20], [x, y + 20]]
+    shown = [(box(260, 20), "Trading...", 1), (box(300, 220), "Accept", 1), (box(300, 260), "Cancel", 1)]
+    monkeypatch.setattr(Game, "reader", SimpleNamespace(ocr=lambda image: (shown, 0)))
+    assert g.leave_trade() and clicks == [(680 + 340, 184 + 270)]
+    shown[:] = [(box(300, 260), "Cancel", 1)]  # some other question
+    assert not g.leave_trade() and len(clicks) == 1
+
+
+def test_farms_where_it_just_fought():
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("Pine Tree"), Objective("kill", "mantis", False, 0, 5))])
+    e = engine(g, bees=41)
+    e.kill = lambda *a: "killed"
+    walks = []
+    e.go = lambda kind, place: walks.append((kind, place)) and False
+    e.read_quests()
+    assert e.do_jobs() == "pinetree" and walks == [("gtf", "pinetree")]  # not to Pineapple, not home
+
+
+def test_errands_dont_eat_the_farming_time():
+    g = FakeGame(lambda g: [])
+    e, did = engine(g, bees=41), []
+    e.cfg["jobs"].update(on=["spider", "ladybug", "rhino", "clock", "strawberry"], interrupt=[])
+    e.farmed, now = True, [1000.0]
+    e.clock, e.trip = lambda: now[0], 1000.0
+
+    def do(task):
+        did.append(task.job.key)
+        now[0] += 60
+    e.do = do
+    assert e.do_jobs() is None and len(did) == 2
+
+
+def test_the_red_booster_is_reached_on_foot():
+    a = travel.Account(41, 5, 28.0, True)
+    assert travel.best("gtb", "red", a) == travel.plan("gtb", "red", travel.Account(41, 5, 28.0, False))
+
+
+def test_a_line_found_in_pieces_is_read_from_left_to_right():
+    from honeyloop.questlog import blocks, in_order, objective
+    lines = in_order([("100,000,000 Pollen from the Pine", 60, 100, 114), ("Collect", 10, 102, 116),
+                      ("Tree Forest. 5/100,000,000", 30, 118, 132)])
+    b, = blocks(lines)
+    assert objective(b.text).target == "pinetree"
+
+
+def test_a_goal_without_readable_progress_is_not_a_title():
+    from honeyloop.questlog import Line, Log
+    log = Log()
+    texts = ["Mark Mechanics", "Collect 500 Honey Tokens. Complete!", "Craft 28 Ingredients with the Blender.",
+             "Collect 5 Pollen from the Mushroom Field. 0/5", "Bucko Bee: Clean-up", "Collect 9 Red Pollen. 0/9"]
+    log.add([Line(t, 40 + 50 * i, 60 + 50 * i) for i, t in enumerate(texts)], 600)
+    q, = log.result(["science"])
+    assert q.state is State.ACTIVE and [o.target for o in q.objectives if o.action == "collect"] == ["mushroom"]

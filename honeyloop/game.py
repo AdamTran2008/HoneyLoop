@@ -93,7 +93,7 @@ class Game:
         keys = set(self.ctl.held)
         for i in range(2 * times):
             if i:
-                time.sleep(0.005)
+                time.sleep(0.005 if times > 1 else 0.04)  # a single press must be long enough to be seen
             self.ctl.hold(keys - {"space"} if i % 2 else keys | {"space"})
 
     def swing(self, on):
@@ -496,11 +496,32 @@ class Game:
         y, mid = self.offset_y(image), image.shape[1] // 2
         return " ".join(l.text for l in self.reader(image[y:y + 125, mid - 300:mid + 300].copy())).lower()
 
-    def prompts(self, name):
-        """Is there a prompt, and does it have this word in it? Any prompt will do without a word."""
-        return self.has_prompt() and (not name or name in self.prompt_text())
+    def prompts(self, *words):
+        """Is there a "press E" box with one of these words in it? Always look before pressing:
+        standing beside another player, E sends them a trade request."""
+        if not self.has_prompt():
+            return False
+        text = re.sub(r"[^a-z]", "", self.prompt_text())
+        return not re.search("trad|robux", text) and any(w in text for w in words)
 
-    def seek(self, name=None):
+    def leave_trade(self):
+        """Someone may ask us to trade. Never do that by ourselves: press Cancel."""
+        image = self.frame()
+        h, w = image.shape[:2]
+        x1, y1 = w // 2 - 280, h // 2 - 320
+        found = [(re.sub(r"\W", "", t).lower(), b) for b, t, _ in
+                 self.reader.ocr(image[y1:y1 + 380, x1:x1 + 700].copy())[0] or []]
+        if not any("trad" in t for t, _ in found):
+            return False
+        for text, box in found:
+            if text in ("cancel", "decline", "ok"):
+                self.mouse(x1 + int((box[0][0] + box[2][0]) / 2),
+                           y1 + int((box[0][1] + box[2][1]) / 2), click=True)
+                self.wait(1)
+                return True
+        return False
+
+    def seek(self, *words):
         """A route can end a few steps beside the thing. Feel around for its prompt: forwards (also
         up a ladder) at some places to the left, then to the right."""
         moved = [0, 0]
@@ -512,26 +533,26 @@ class Game:
                 finally:
                     self.up(key)
                 moved[0 if key == "w" else 1] += tiles if key != "a" else -tiles
-                if self.prompts(name):
+                if self.prompts(*words):
                     self.wait(0.2)
                     self.sought = f"{moved[0]} forwards, {abs(moved[1])} {'left' if moved[1] < 0 else 'right'}"
                     return True
         self.sought = "nothing"
         return False
 
-    def press_e(self, seek=True):
-        """Use the thing in front of us. True, False if there is no prompt, or the seconds left
+    def press_e(self, *words, seek=True):
+        """Use the thing in front of us, if its prompt has one of these words. True, False if there is no prompt, or the seconds left
         when it says it isn't ready yet."""
         for _ in range(8):
             image = self.frame()
             if (left := stats.countdown(self.banner(image))) is not None:
                 return left
-            if vision.find(image[:image.shape[0] // 2], "e_button", 30) is not None:
+            if self.prompts(*words):
                 self.tap("e")
                 self.wait(1.2)
                 return True
             self.wait(0.25)
-        return seek and self.seek() and self.press_e(seek=False)
+        return seek and self.seek(*words) and self.press_e(*words, seek=False)
 
     def slot_count(self, slot):
         """The little "x3" on a hotbar slot, or None if it can't be read."""
@@ -762,9 +783,9 @@ class Game:
         self.wait(0.35)
         return True
 
-    def talk(self, name=None):
-        """Press E at a quest giver and click through the dialogue. With a name, only a prompt that
-        says that name is pressed: something expensive may stand right beside it."""
+    def talk(self, name):
+        """Press E at this quest giver and click through the dialogue. Beside Spirit Bear, any
+        other prompt could cost 25 million honey."""
         if not self.prompts(name) and not self.seek(name):
             return False
         self.tap("e")

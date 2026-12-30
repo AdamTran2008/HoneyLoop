@@ -253,7 +253,7 @@ def test_interrupts_gathering_walks_home_does_it_and_returns():
     e.board.cfg["jobs"].update(on=["clock"], interrupt=["clock"])
     e.board.stamp(JOBS["clock"])
     pressed = []
-    g.press_e = lambda: pressed.append(g.time) or True
+    g.press_e = lambda *words: pressed.append(g.time) or True
     field = e.cycle(None)
     e.fails.clear()
     while not pressed and g.time < 3 * HOUR:
@@ -320,7 +320,7 @@ def test_a_countdown_on_the_prompt_sets_the_timer():
     g = FakeGame(lambda g: [])
     e = engine(g)
     e.board.cfg["jobs"]["on"] = ["clock"]
-    g.press_e, e.farmed = lambda: 1361, True
+    g.press_e, e.farmed = lambda *words: 1361, True
     e.do_jobs()
     assert 1200 < e.board.ready_in(JOBS["clock"]) < 1362
 

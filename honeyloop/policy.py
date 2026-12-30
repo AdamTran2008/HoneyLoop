@@ -83,6 +83,9 @@ class Gatherer:
         if self.returning and self.path:
             self.target = None
             return tuple(OPPOSITE[k] for k in self.path[-1][0])
+        if self.ground and self.ground.blind and not self.returning:
+            self.target = None  # walking on by guesswork took us out of the field
+            return ()
         px, py = width * self.cfg["player_x"], height * self.cfg["player_y"]
         if self.target and self.chasing > self.cfg["give_up"]:
             # Still not there: it is behind a wall, or not a token at all.

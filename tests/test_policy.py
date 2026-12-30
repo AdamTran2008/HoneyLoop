@@ -235,3 +235,17 @@ def test_ignores_tokens_beside_the_field():
     assert g.step([Detection("rare", .9, 300, 560)], 1920, 1008) and g.target is None
     g.step([Detection("rare", .9, 300, 560), Detection("token", .9, 1100, 560)], 1920, 1008)
     assert g.target.name == "token"
+
+
+def test_stands_still_in_fog():
+    import numpy as np
+    from honeyloop.ground import Ground
+    g = Gatherer(CFG, {"rare": 6})
+    g.ground = Ground(field_picture())
+    assert g.step([], 1920, 1008)
+    fog = np.full((1008, 1920, 3), 128, np.uint8)
+    for _ in range(2):
+        g.look(fog)
+    assert g.step([Detection("rare", .9, 1100, 560)], 1920, 1008) == ()
+    g.look(field_picture())
+    assert g.step([], 1920, 1008)  # and on again once it can see

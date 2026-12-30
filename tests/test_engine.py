@@ -173,7 +173,8 @@ class FakeGame(Keys):
     def read_bees(self): return [{"bees": 41.0}] * 2
     def measure_slot(self): return 2
     def at_last_hive(self): return False
-    def press_e(self): return True
+    def press_e(self, *words, seek=True): return True
+    def leave_trade(self): return False
 
     def talk(self, name=None):
         self.talks += 1
@@ -325,3 +326,20 @@ def test_messages_for_discord():
         e.report_job(JOBS[job], "clover", result)
     assert [s[0] for s in said[1:]] == ["jobs", "trouble"]  # every ladybug would be too much
     assert list(e.done.values()) == [1, 1]
+
+
+def test_waiting_errands_get_a_turn_although_the_bag_never_fills():
+    class Converts(FakeGame):  # bees that make honey in the field
+        def frame(self):
+            image = super().frame()
+            self.bag = min(self.bag, 30 + self.time % 3)
+            return image
+    g = Converts(lambda g: [quest(State.ACTIVE, want("Clover"))])
+    e = engine(g)
+    e.cfg["jobs"].update(on=["clock"], interrupt=[])
+    e.cfg["planters"]["on"] = False
+    waiting = e.board.due(e.account)
+    assert waiting
+    e.board.due = lambda *a, interrupting=False, **k: [] if interrupting else waiting
+    e.read_quests()
+    assert e.farm("clover", 15) == "errands" and e.STAY < g.time < e.STAY + 60

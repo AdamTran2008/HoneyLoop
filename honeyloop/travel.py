@@ -31,7 +31,7 @@ VIA = {
                           ["walk", 20, ["w"]], ["walk", 10.5, ["s"]], ["walk", 5, ["d"]],
                           ["walk", 38, ["w"]], ["walk", 1, ["s"]], ["walk", 7, ["d"]],
                           ["walk", 4, ["w"]], ["walk", 4, ["d"]], ["walk", 2, ["w"]]]),
-    "spirit": ("extrememm", []),  # she stands right in front of it
+    "spirit": ("extrememm", [["walk", 6, ["s"]], ["walk", 3.5, ["a"]]]),  # round to her front
 }
 
 
@@ -108,11 +108,14 @@ def duration(steps, account):
                else 5 if s[0] == "cannon" else 0.05 for s in steps)
 
 
+SHAKY = {("gtb", "red")}  # the short cut over the ramp ended below it in 4 of 5 tries
+
+
 def best(kind, place, account, avoid=()):
     """The fastest route this account can take. `avoid` holds the (kind, place) whose cannon
     route went wrong; those are walked."""
     routes, wrong = [], None
-    for cannon in (False, True)[:1 + (account.red_cannon and (kind, key_of(place)) not in avoid)]:
+    for cannon in (False, True)[:1 + (account.red_cannon and (kind, key_of(place)) not in SHAKY | set(avoid))]:
         try:
             routes.append(plan(kind, place, replace(account, red_cannon=cannon)))
         except RouteError as e:

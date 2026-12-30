@@ -2,6 +2,7 @@
 
 Respawning throws away pollen, so it is only allowed when we are lost or carrying nothing.
 """
+import re
 import time
 from dataclasses import replace
 
@@ -32,6 +33,8 @@ class Engine:
     RETRACE_AFTER = 5       # seconds without it changing = go back the way we came
     MAX_FAILS = 2           # then skip that field for the rest of the session
     avoid, place = frozenset(), None
+    ERRANDS = 90            # seconds of visits and jobs on one trip home; the rest waits
+    STAY = 1200             # seconds in one field before waiting errands get a turn
     EXTRAS = 2              # dispensers and the like on one trip home
     BEES_EVERY = 1800       # seconds between looks at the number of bees
     SLOT_EVERY = 600        # a missed hive makes us check its number again, at most this often
@@ -65,6 +68,7 @@ class Engine:
         self.farmed = False  # quests and farming come before dispensers
         self.scene = scene   # told where we go and why, for the app
         self.place = None
+        self.trip, self.astray = clock(), (0.0, 0.0)  # studs from the middle after a fight
         self.use_stats()
 
     # --- quests -----------------------------------------------------------------------
@@ -138,17 +142,25 @@ class Engine:
         self.avoid.add((kind, key_of(place)))
         self.log(f"The red cannon route to {place} went wrong, so I'll walk there from now on")
 
-    CAREFUL = {"spirit"}  # the Extreme Memory Match beside her costs 25 million honey
+    def busy(self):
+        """Enough errands for this trip: farming is what makes honey."""
+        return self.clock() - self.trip > self.ERRANDS
 
     def visit_givers(self):
         """Called at the hive with an empty backpack, so respawning afterwards is free."""
-        for giver in [q.giver for q in self.quests]:
+        def look(giver):  # one look answers for everyone we may visit
+            self.read_quests([x.giver for x in self.quests
+                              if x.giver == giver or self.givers.wants(x, self.clock())])
+        first = sorted(self.quests, key=lambda q: q.state is not State.COMPLETE)
+        for giver in [q.giver for q in first]:
+            if self.busy():
+                return
             q = next(x for x in self.quests if x.giver == giver)  # as last read
             if self.account.bees < travel.GIVER_BEES.get(giver, 0):
                 continue
             visit = self.givers.should_visit(q, self.clock())
             if not visit and self.givers.wants(q, self.clock()):
-                self.read_quests([giver])  # confirm before spending a trip
+                look(giver)  # confirm before spending a trip
                 q = next(x for x in self.quests if x.giver == giver)
                 visit = self.givers.should_visit(q, self.clock())
             if not visit:
@@ -160,18 +172,17 @@ class Engine:
             talked = False
             try:
                 self.go("gtq", q.giver)
-                only = q.giver if q.giver in self.CAREFUL else None
-                talked = self.game.talk(only)
+                talked = self.game.talk(q.giver)
                 if talked and done:  # that handed it in; asking again gets the next one
                     self.game.wait(1.5)
-                    self.game.talk(only)
+                    self.game.talk(q.giver)
                 if not talked:
                     self.log(f"{q.giver}: reached the end of the route but saw no prompt")
             except RouteError as e:
                 self.log(f"{q.giver}: {e}")
             self.givers.went(q, talked)
             self.go_home(None)
-            self.read_quests([giver])
+            look(giver)
             now = next((x for x in self.quests if x.giver == q.giver), None)
             if q.state is State.COMPLETE and now and now.state in (State.ACTIVE, State.MISSING):
                 self.scene({"cheer": {"giver": q.giver, "title": q.title}})
@@ -298,7 +309,8 @@ class Engine:
     # --- jobs: bugs, bosses, dispensers, memory match, planters -----------------------
     def do_jobs(self):
         """Each job at most once, then back to a field. Some bugs return as fast as we can walk
-        round them, so without this limit we would never gather."""
+        round them, so without this limit we would never gather. Returns the field where we
+        still are after a fight, if a quest needs its pollen."""
         went, extras = set(), 0 if self.farmed else self.EXTRAS
         rush = self.cfg["jobs"]["interrupt"]
 
@@ -306,13 +318,19 @@ class Engine:
             return t.job.kind == "plant" or t.job.group in ("collect", "memory") \
                 and t.job.key not in BOOSTS and t.job.key not in rush
         while True:
-            task = next((t for t in self.board.due(self.account, self.quests, self.dark >= 3)
-                         if (t.job.key, str(t.slot)) not in went and not (extra(t) and extras >= self.EXTRAS)), None)
-            if task is None:
-                return
+            work = field_work(self.quests, self.account, self.blocked)
+            tasks = [t for t in self.board.due(self.account, self.quests, self.dark >= 3)
+                     if (t.job.key, str(t.slot)) not in went and not (extra(t) and extras >= self.EXTRAS)
+                     and (not self.busy() or t.job.key in rush or t.job.kind == "harvest")]
+            if not tasks:
+                return None
+            task = tasks[0]
+            if task.job.key not in rush:  # rather a fight in a field where we farm afterwards
+                task = next((t for t in tasks if t.job.group == "bugs" and any(work[s[1]] for s in t.stops)), task)
             went.add((task.job.key, str(task.slot)))
             extras += extra(task)
-            self.do(task)
+            if here := self.do(task):
+                return here
 
     def do(self, task):
         job = task.job
@@ -324,7 +342,10 @@ class Engine:
         action = {"kill": self.kill, "vicious": self.kill, "press": self.press,
                   "memory": self.memory, "plant": self.plant, "harvest": self.harvest,
                   "ants": self.ants}[job.kind]
-        for kind, place in task.stops:
+        def useful(place):
+            return job.group == "bugs" and not self.wish and \
+                field_work(self.quests, self.account, self.blocked)[place]
+        for kind, place in sorted(task.stops, key=lambda s: not useful(s[1])):
             self.status(job.label, place.title())
             self.show("job", place, f"{job.label}: {travel.title(place)}" if kind in ("gtf", "gtp") else job.label,
                       self.job_reason(job))
@@ -346,6 +367,8 @@ class Engine:
                 self.board.stamp(job, each, ok=result in ("killed", "used", "played")
                                  or result.startswith("died")
                                  or job.kind == "vicious")
+            if useful(place) and result in ("killed", "not there"):
+                return place
             self.go_home(place if kind == "gtf" else None)
             self.convert()
             if job.kind == "vicious" and result == "killed":
@@ -382,12 +405,12 @@ class Engine:
             try:
                 kind = self.kind_of("gtp", field)
                 cannon = self.go(kind, field)
-                result = self.game.press_e()
+                result = self.game.press_e("harvest")
                 if result is False and cannon:  # it may have landed beside the field
                     self.no_cannon(kind, field)
                     self.go_home(None)
                     self.go(kind, field)
-                    result = self.game.press_e()
+                    result = self.game.press_e("harvest")
                 if result is True:
                     if self.game.answer("No"):  # asked only when it isn't fully grown
                         result = 1200
@@ -455,10 +478,20 @@ class Engine:
                               image.shape[1], image.shape[0])
                 game.hold(held)
         finally:
+            self.astray = g.pos
             game.release()
 
+    def to_middle(self):
+        """Back to where the fight in this field began."""
+        x, y = self.astray
+        for keys, studs in (("a" if x > 0 else "d", abs(x)), ("w" if y > 0 else "s", abs(y))):
+            if studs > 3:
+                self.game.hold({keys})
+                self.game.travel(studs / 4)
+                self.game.hold(())
+
     def press(self, job, place, _=None):
-        done = self.game.press_e()
+        done = self.game.press_e(*re.findall(r"[a-z]{4,}", job.label.lower()))
         if done is True and job.key in BOOSTS:
             field = self.game.boosted(BOOSTS[job.key])
             self.boosted = (field, self.clock() + 15 * MIN) if field else None
@@ -503,7 +536,7 @@ class Engine:
     def ant_try(self):
         """From the free dispenser. It ends at the hive, or here when there is no pass."""
         game = self.game
-        free = game.press_e()  # seconds left when it isn't ready
+        free = game.press_e("antpass")  # seconds left when it isn't ready
         ants.walk(game, ("wd", 12), ("w", 4))
         if "need" in game.banner(game.frame()).lower():
             budget = self.cfg["quests"]["tickets"] - self.tickets if self.ant_goals() else 0
@@ -549,7 +582,7 @@ class Engine:
 
     def harvest(self, job, place, slot):
         key = ("planter", slot["slot"])
-        done = self.game.press_e()
+        done = self.game.press_e("harvest")
         if not isinstance(done, bool):
             self.board.later(slot, done)
             return done
@@ -591,6 +624,9 @@ class Engine:
             return
         if field is None:
             return self.respawn("backpack is empty, this is the quickest way home")
+        bag = self.game.backpack()
+        if bag is not None and bag < 1:
+            return self.respawn("the backpack is as good as empty, this is the quickest way home")
         self.status("Walking home", field)
         self.show("hive", "hive", "Heading home", "To turn the pollen into honey.")
         try:
@@ -613,7 +649,7 @@ class Engine:
     SLOW = 0.6  # seconds a decision may take before the walking keys go up
 
     def farm(self, field, minutes):
-        """Returns why we stopped: full / done / time / interrupt / not_a_field / drifted."""
+        """Returns why we stopped: full / done / time / errands / interrupt / not_a_field / drifted."""
         g = Gatherer(self.cfg["gather"], self.cfg["priority"])
         plan, game = self.cfg["plan"], self.game
         sprinkler = self.cfg["sprinkler"]
@@ -687,6 +723,10 @@ class Engine:
                                                            interrupting=True)):
                         self.log(f"Going home early for: {due[0].job.label}")
                         return "interrupt"
+                    if spent > self.STAY and (any(q.state is State.COMPLETE and self.givers.wants(q, now)
+                                                  for q in self.quests)
+                                              or self.board.due(self.account, self.quests, self.dark >= 3)):
+                        return "errands"
                 if now - rose > self.IDLE_LIMIT and bag is not None:
                     return "drifted" if gathered else "not_a_field"
                 if questing and self.quests_due():
@@ -713,7 +753,7 @@ class Engine:
     def pass_planter(self, kind, field):
         """While farming we came by one of our own planters. Only its owner gets the prompt."""
         slot = next((s for s in self.cfg["planters"]["slots"] if s["kind"].lower() == kind), None)
-        if not self.cfg["planters"]["on"] or not slot or self.game.press_e(seek=False) is not True:
+        if not self.cfg["planters"]["on"] or not slot or self.game.press_e("harvest", seek=False) is not True:
             return
         if self.game.answer("No"):  # asked only when it isn't fully grown
             if str(slot["slot"]) not in self.board.planted:
@@ -791,6 +831,8 @@ class Engine:
 
     def make_honey(self):
         self.status("Converting", "")
+        if self.game.leave_trade():
+            self.log("Someone asked for a trade, so I pressed Cancel")
         if self.game.bag_done():
             return
         self.game.tap("e")
@@ -815,20 +857,25 @@ class Engine:
                 pass  # still useful here: finish this field before visiting anyone
             else:
                 current = None
+        self.trip = self.clock()
         if current is None and not alt:
             self.visit_givers()
-        self.do_jobs()
+        here = self.do_jobs()
         minutes = self.default_field()[1]
-        field = self.next_field(current)
+        field = here or self.next_field(current)
         if alt:
             field = self.alt_field()
         elif self.cfg["mode"]["announce"]:
             self.notify("field", f"Field: {field}")
-        self.status("Travelling", field)
-        self.show("field", field, f"Going to {travel.title(field)}", self.why(field))
         ended, cannon = "not_a_field", False
         try:
-            cannon = self.go("gtf", field)
+            if here:
+                self.log(f"Staying in {field}, a quest needs its pollen")
+                self.to_middle()
+            else:
+                self.status("Travelling", field)
+                self.show("field", field, f"Going to {travel.title(field)}", self.why(field))
+                cannon = self.go("gtf", field)
             self.wish = None if self.wish == field else self.wish
             ended = self.farm(field, minutes)
         except RouteError as e:

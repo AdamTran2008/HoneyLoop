@@ -46,14 +46,27 @@ class Reader:
 
     def read(self, image):
         found, _ = self._find(image)
-        return sorted((Line(t, int(box[0][1]), int(box[2][1])) for box, t, _ in found or []),
-                      key=lambda l: l.top)
+        return in_order((t, box[0][0], box[0][1], box[2][1]) for box, t, _ in found or [])
 
     def later(self, image):
         return self.pool.submit(self.read, image)
 
     def __call__(self, image):
         return self.later(image).result()
+
+
+def in_order(pieces):
+    """(text, left, top, bottom) of every piece, as a list of Lines from top to bottom. One line of
+    text can be found in pieces of slightly different heights; those go from left to right."""
+    rows = []
+    for p in sorted(pieces, key=lambda p: p[2] + p[3]):
+        middle = (p[2] + p[3]) / 2
+        if rows and middle < rows[-1][0][3] - (rows[-1][0][3] - rows[-1][0][2]) * .25:
+            rows[-1].append(p)
+        else:
+            rows.append([p])
+    return [Line(t, int(top), int(bottom)) for row in rows
+            for t, _, top, bottom in sorted(row, key=lambda p: p[1])]
 
 
 def number(text):
@@ -119,6 +132,14 @@ def giver_of(title):
     return re.sub(r"(bear|bee)$", "", m[1].lower()) if m else "other"
 
 
+def unread(text):
+    """A goal whose progress couldn't be read is still a goal. Taken for a title, it would cut the
+    quest in two, and the first half could look finished."""
+    if re.match(r"\W*(collect|defeat|kill|use|craft|feed|donate|obtain|earn|complete|purchase|equip)\s*[\d]", text, re.I):
+        return Objective("other", text)
+    return None
+
+
 class Log:
     """Collects pages while scrolling and turns them into quests."""
 
@@ -134,7 +155,7 @@ class Log:
         for b in blocks(lines):
             if b.top < 6 or b.bottom > height - 12:
                 continue  # may be cut off; the next page shows it whole
-            o = objective(b.text)
+            o = objective(b.text) or unread(b.text)
             key = re.sub(r"\W|\d", "", ((o.what or o.target) if o else b.text).lower())
             if len(key) < 3:
                 continue

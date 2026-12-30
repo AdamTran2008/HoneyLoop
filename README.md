@@ -138,14 +138,16 @@ it hasn't been seen working in the real game yet.
 | Feature | Status |
 |---|---|
 | Token detection | live |
-| Staying in the field by looking at the ground | live for a minute at Pine Tree; checked on recordings of 5 other fields |
+| Staying in the field by looking at the ground | live for most of an hour in Pepper, Pine Tree and Pineapple; fog took it out once, standing still in fog is built |
 | Claiming a hive and correcting a wrong hive number | live |
 | Reading move speed, bees and other stats | live |
 | Reading quests, also half-finished ones | live |
 | Walking without the red cannon | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower, Strawberry, Bamboo, Spider, Pumpkin; other fields built |
 | Black, Mother, Science and Panda Bear | live |
 | Polar Bear | live |
-| Spirit Bear | built: pollen tasks only, no goo or Wind Shrine donations; the walk to her isn't tested yet |
+| Spirit Bear | walk and quest reading live, handing in built; pollen tasks only, no goo or Wind Shrine donations |
+| Farming on where a bug was just killed | live |
+| Reads a prompt before pressing E, so it can't send trade requests | live |
 | Brown Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
 | Bug runs: Ladybugs, Rhino Beetles, Spider, Werewolf, Mantises at Pine Tree | live |
 | Other bugs | built |

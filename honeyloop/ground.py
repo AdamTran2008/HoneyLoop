@@ -72,7 +72,8 @@ class Ground:
         # while the whole stays about as large as the field looked when we came.
         me = np.array(PLAYER) * (COLS, ROWS)
         parts = [np.argwhere(label == i)[:, ::-1] for i in range(1, n) if area[i] >= 5]
-        if not parts or max(map(len, parts)) < 0.03 * same.size:
+        # From further away it looks smaller.
+        if not parts or max(map(len, parts)) < (0.03 if self.home is None or self.outside < 2 else 0.014) * same.size:
             self.field, self.here = None, False
             self.outside += 1
             return pos
@@ -105,6 +106,11 @@ class Ground:
             return True
         r, c = self.spot(x / self.size[1], y / self.size[0] + 0.03)
         return self.field is not None and bool(self.field[max(0, r - 1):r + 2, max(0, c - 1):c + 2].mean() > 0.4)
+
+    @property
+    def blind(self):
+        """We knew the field, but can't see it now: fog, or something large in front of us."""
+        return self.mix is not None and self.field is None and self.outside >= 2
 
     def way_back(self):
         """(dx, dy) on the screen to the middle of the field while we are beside it, else None."""
