@@ -222,6 +222,9 @@ class Engine:
             except RouteError as e:
                 self.log(f"{q.giver}: {e}")
             self.givers.went(q, talked)
+            if talked:  # the daily question about event quests is answered as well
+                self.board.done[f"hello:{giver}"] = self.board.now()
+                self.board.save()
             self.go_home(None)
             look(giver)
             now = next((x for x in self.quests if x.giver == q.giver), None)
@@ -243,12 +246,13 @@ class Engine:
         now, done = self.board.now(), self.board.done
         ready = [q for q in self.game.event_quests if self.event_seen.get(q.title, 0) >= 2
                  and now > done.get(f"event:{q.giver}", float("-inf")) + HOUR]
+        # Who has no quest for us now gets a normal visit, which does the same.
+        missing = {q.giver for q in self.quests if q.state is State.MISSING}
         giver = ready[0].giver if ready else next((
-            g for g in self.cfg["quests"]["givers"] if now > done.get(f"hello:{g}", float("-inf")) + self.DAILY), None)
+            g for g in self.cfg["quests"]["givers"] if g not in missing and now > done.get(f"hello:{g}", float("-inf")) + self.DAILY), None)
         if giver not in GIVERS or self.account.bees < travel.GIVER_BEES.get(giver, 0):
             return
-        self.board.done[f"event:{giver}" if ready else f"hello:{giver}"] = now  # also if it fails
-        self.board.save()
+        talked = False
         self.status("Quest giver", giver.title())
         self.show("bear", giver, f"Visiting {GIVERS[giver][0]}",
                   f"{ready[0].title} is finished." if ready else "To ask for an event quest, once a day.")
@@ -261,6 +265,10 @@ class Engine:
             self.log(f"{giver}: " + ("asked about event quests" if talked else "no prompt"))
         except RouteError as e:
             self.log(f"{giver}: {e}")
+        # Both are tried again in an hour if we never got to talk.
+        self.board.done[f"event:{giver}" if ready else f"hello:{giver}"] = (
+            now if talked or ready else now - self.DAILY + HOUR)
+        self.board.save()
         self.go_home(None)
         self.event_seen.clear()
 

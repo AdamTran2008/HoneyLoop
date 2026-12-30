@@ -11,6 +11,7 @@ from honeyloop.quests import State
     ("Collect4.000.000.000WhitePollen 1.923.917/4.000.000.000", ("collect", "white", False)),
     ("Collect10.000.000Pollenfromthe PumpkinPatch.5.760/10.000.000", ("collect", "pumpkin", False)),
     ("Collect100.000,000Pollenfromt thePine TreeForest. 77,700,688/100,000,000", ("collect", "pinetree", False)),
+    ("Collect 100,000,000 Pollen from the Strawberr Field. 80,000,000/100,000,000", ("collect", "strawberry", False)),
     ("Collect 500 Pollen. 500/500", ("collect", "any", True)),
     ("Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000", ("goo", "blueflower", False)),
 ])

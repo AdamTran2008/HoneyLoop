@@ -582,3 +582,45 @@ def test_a_locked_machine_is_left_alone_for_long():
     e.press = lambda *a: 1 / 0
     e.do(Task(job, job.stops))
     assert e.board.ready_in(job) > 11 * 3600 and not e.avoid
+
+
+def test_a_missed_greeting_is_tried_again_in_an_hour_and_nobody_is_greeted_twice():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    e.cfg["quests"].update(event=True, givers=["black", "mother"])
+    e.quests = [quest(State.MISSING, giver="mother")]
+    now, went = [1e6], []
+    e.board.now, e.go = (lambda: now[0]), lambda kind, place: went.append(place)
+    g.talk = lambda giver: False
+    for _ in range(3):
+        e.trip = e.clock()
+        e.visit_for_event()
+    assert went == ["black"]  # Mother Bear gets a normal visit
+    now[0] += 3700
+    g.talk = lambda giver: True
+    for _ in range(3):
+        e.trip = e.clock()
+        e.visit_for_event()
+    assert went == ["black", "black"]
+    now[0] += 3700
+    e.visit_for_event()
+    assert went == ["black", "black"]
+
+
+def test_walking_past_the_red_cannon_is_put_right_by_stepping_back(monkeypatch):
+    from honeyloop import game
+    g, at, now, held = game.Game.__new__(game.Game), [0.0], [0.0], set()
+    monkeypatch.setattr(game.time, "perf_counter", lambda: now[0])
+    g.down, g.up, g.tap = held.add, held.discard, lambda k: None
+
+    def wait(seconds):
+        now[0] += seconds
+        at[0] = min(100, at[0] + 40 * seconds * (("d" in held) - ("a" in held)))
+    g.wait = wait
+
+    def prompt(name):  # one look takes long enough to run past
+        wait(1.0 if "d" in held else 0.05)
+        return 55 < at[0] < 65 and "d" not in held
+    g.prompt = prompt
+    assert g.find_cannon() and 55 < at[0] < 65 and not held

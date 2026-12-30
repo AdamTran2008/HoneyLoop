@@ -760,19 +760,27 @@ class Game:
         return vision.last_hive(self.frame())
 
     def find_cannon(self):
-        """Walk along the ramp until the red cannon prompt appears."""
+        """Walk along the ramp until the red cannon prompt appears. With a speed boost we can be
+        past it before a look is done; then we stand at the wall behind it and step back."""
         self.down("d")
         self.tap("space")
         self.down("w")
         self.wait(0.3)
         self.up("w")
         try:
-            end = time.perf_counter() + 15
+            end = time.perf_counter() + 6
             while time.perf_counter() < end:
                 if self.prompt("bm_redcannon"):
                     return True
         finally:
             self.up("d")
+        for _ in range(16):
+            self.down("a")
+            self.wait(0.12)
+            self.up("a")
+            self.wait(0.2)
+            if self.prompt("bm_redcannon"):
+                return True
         return False
 
     def find_hive(self):

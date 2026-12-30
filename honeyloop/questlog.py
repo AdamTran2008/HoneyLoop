@@ -126,6 +126,13 @@ def blocks(lines):
     return out
 
 
+def field_called(place):
+    """"strawberryfield" -> "strawberry", also when a letter was missed ("strawberrfield")."""
+    exact = next((f for f in FIELD_BEES if place.startswith(f)), None)
+    name = re.sub("(field|forest|patch)$", "", place)
+    return exact or next(iter(difflib.get_close_matches(name, FIELD_BEES, 1, 0.85)), None)
+
+
 def objective(text):
     """An Objective, or None when the text doesn't end in progress (so it is a title)."""
     done = _DONE.search(text)
@@ -153,13 +160,13 @@ def objective(text):
     if goo:
         place = goo[1] or ""
         color = next((c for c in ("red", "blue", "white") if place == f"{c}flowers"), None)
-        field = next((f for f in FIELD_BEES if place.startswith(f)), None)
+        field = field_called(place)
         return Objective("goo", color or field or ("any" if not place else place), finished, *count, "goo")
     if not body.startswith("collect") or not m:
         return Objective("other", text[:(done or progress).start()].strip(), finished, *count)
     place = m[1]
     if place:
-        field = next((f for f in FIELD_BEES if place.startswith(f)), None)
+        field = field_called(place)
         return Objective("collect" if field else "other", field or place, finished, *count)
     color = next((c for c in ("red", "blue", "white") if body.endswith(c + "pollen")), "any")
     return Objective("collect", color, finished, *count)
