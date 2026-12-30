@@ -345,3 +345,115 @@ def test_a_goal_without_readable_progress_is_not_a_title():
     log.add([Line(t, 40 + 50 * i, 60 + 50 * i) for i, t in enumerate(texts)], 600)
     q, = log.result(["science"])
     assert q.state is State.ACTIVE and [o.target for o in q.objectives if o.action == "collect"] == ["mushroom"]
+
+
+def test_goo_quests_use_gumdrops_in_the_right_field():
+    from honeyloop.questlog import objective
+    for text, target in (("Collect 4,000,000 Goo from the Bamboo Field. 1/4,000,000", "bamboo"),
+                         ("Collect 5 Goo from Blue Flowers. 0/5", "blue"), ("Collect 6,000,000 Goo. 0/6", "any")):
+        o = objective(text)
+        assert (o.action, o.target, o.done) == ("goo", target, False)
+    g = FakeGame(lambda g: [quest(State.ACTIVE, objective("Collect 4 Goo from the Bamboo Field. 1/4"))])
+    e, tapped = engine(g, bees=41), []
+    e.read_quests()
+    assert e.next_field(None) != "bamboo"  # off unless you say where the gumdrops are
+    e.cfg["quests"].update(goo=3, gumdrops=2)
+    e.read_quests()
+    assert e.next_field(None) == "bamboo" and "goo" in e.why("bamboo")
+    g.tap = tapped.append
+    for now in (0, 1, 6, 12, 18):
+        e.drop_gum("clover", now), e.drop_gum("bamboo", now)
+    assert tapped == ["3", "3"]
+
+
+def test_uses_a_machine_because_a_quest_asks():
+    wants = lambda text, done=False: Objective("other", text, done, 1, 5)
+    g = FakeGame(lambda g: [quest(State.ACTIVE, wants("Use the Wealth Clock 5 Times."),
+                                  wants("Use the Red Field Booster 5 Times.", True))])
+    e = engine(g, bees=41)
+    e.cfg["jobs"].update(on=[])
+    e.cfg["planters"]["on"] = False
+    e.read_quests()
+    assert [t.job.key for t in e.board.due(e.account, e.quests)] == ["clock"]
+    e.cfg["quests"]["jobs"] = False
+    assert not e.board.due(e.account, e.quests)
+
+
+def test_remembers_who_had_no_quest_after_a_restart():
+    from honeyloop.quests import Quest
+    g = FakeGame(lambda g: [Quest("black", State.MISSING)])
+    e = engine(g, bees=41)
+    e.read_quests()
+    e.visit_givers()
+    assert g.talks and "nothing:black" in e.board.done
+    talks, again = g.talks, engine(g, bees=41)
+    again.givers.blocked.clear()
+    fresh = type(again)(g, again.cfg, board=e.board, clock=again.clock)
+    fresh.read_quests()
+    fresh.visit_givers()
+    assert g.talks == talks
+
+
+def test_measures_what_each_field_makes(tmp_path):
+    from honeyloop.jobs import Board
+    from honeyloop.questlog import honey
+    assert honey(["Honey", "4,157,977,064", "(+414/sec)"]) == 4_157_977_064 and honey(["Honey", "???"]) is None
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.board = Board(e.cfg, file=tmp_path / "state.json", now=lambda: g.time)
+    now = [5e6]
+    g.honey = lambda: now[0]
+    e.count_honey("pepper", 1e6, 240)
+    assert round(e.board.rate("pepper")) == 1e6 and e.board.rate("rose") is None
+    e.count_honey("pepper", 9e6, 240)  # honey was spent: not a measurement
+    e.count_honey("pepper", None, 240)
+    assert round(e.board.rate("pepper")) == 1e6
+    for _ in range(100):  # the hive got twice as good
+        now[0] = 1e9
+        e.count_honey("pepper", 1e9 - 8e6, 240)
+    assert 1.8e6 < e.board.rate("pepper") <= 2.01e6
+    assert Board(e.cfg, file=tmp_path / "state.json").rate("pepper") == e.board.rate("pepper")
+
+
+def test_does_not_keep_looking_for_a_quest_that_is_not_there():
+    from honeyloop.quests import Quest
+    asked = []
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.cfg["quests"]["givers"] = ["black", "mother"]
+    e.board.done["nothing:mother"] = e.board.now()
+    g.read_quests = lambda names: asked.append(list(names)) or [
+        Quest(n, State.MISSING if n == "mother" else State.ACTIVE) for n in names]
+    e.read_quests()  # the first time everybody: you may have taken one yourself
+    e.read_quests()
+    assert [q.giver for q in e.quests] == ["black", "mother"]
+    g.time += e.givers.NOTHING + 1
+    e.read_quests()
+    assert asked == [["black", "mother"], ["black"], ["black", "mother"]]
+
+
+def test_reads_the_field_from_the_messages_of_the_game():
+    from honeyloop.questlog import fields_in
+    got = fields_in(["+891 Honey (from Pine Tree Forest)", "+1 Treat (trom Pumpkin Patch)", "+950 Honey(trom Token Link)",
+                     "+1.014 Honey (from Cactus Fietd)", "+3 Blueberries (from Festive Gift)", "+1 Bond (from Spider)",
+                     "+5 Honey (from Mountain Top Field)", "+2 Honey (from Blue Flower Field)", "+9 Honey (from Blue Pulse)"])
+    assert [f for _, f in got] == ["pinetree", "pumpkin", "cactus", "mountaintop", "blueflower"]
+
+
+def test_one_message_from_the_neighbours_is_not_straying():
+    from honeyloop.questlog import Referee
+    r = Referee("pinetree")
+    assert r.add([("a", "pumpkin")]) is None and r.add([("a", "pumpkin")]) is None  # still on the screen
+    assert r.add([("b", "pinetree")]) is None and r.add([("c", "pumpkin")]) is None
+    assert r.add([("d", "pumpkin")]) == "pumpkin"
+
+
+def test_strayed_into_another_field_walks_home_from_there():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.board.due = lambda *a, **k: []
+    n, went, go = iter(range(999)), [], e.go
+    e.go = lambda kind, place: went.append((kind, place)) or go(kind, place)
+    g.field_messages = lambda image: [(str(next(n)), "pumpkin")]
+    e.cycle("pinetree")
+    assert ("wf", "pumpkin") in went and not g.lost_pollen

@@ -11,7 +11,7 @@ import numpy as np
 ROWS, COLS = 18, 32           # blocks in the picture
 HUES, SATS = 12, 4            # colour bins; the brightness is left out, it changes at night
 PLAYER = (0.50, 0.55)
-SAME = 0.5                    # how much of the colour mix must match
+SAME = 0.6                    # how much of the colour mix must match; Pumpkin is 0.5 like Pine Tree
 # Fractions of the picture's height for one stud, sideways and away from the camera.
 STUD = (0.0129, 0.009)
 

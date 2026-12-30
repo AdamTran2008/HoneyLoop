@@ -11,6 +11,7 @@ from honeyloop.quests import State
     ("Collect4.000.000.000WhitePollen 1.923.917/4.000.000.000", ("collect", "white", False)),
     ("Collect10.000.000Pollenfromthe PumpkinPatch.5.760/10.000.000", ("collect", "pumpkin", False)),
     ("Collect 500 Pollen. 500/500", ("collect", "any", True)),
+    ("Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000", ("goo", "blueflower", False)),
 ])
 def test_pollen_objectives(text, want):
     o = objective(text)
@@ -18,7 +19,6 @@ def test_pollen_objectives(text, want):
 
 
 @pytest.mark.parametrize("text", [
-    "Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000",
     "Collect 2 Hours of Satisfying Nectar. (0%)", "Match80PairsinMemoryMatchGames. 9/80"])
 def test_things_we_cannot_farm_are_not_fields(text):
     o = objective(text)

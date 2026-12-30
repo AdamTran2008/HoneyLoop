@@ -5,6 +5,7 @@ your bees can reach it, and its timer has run out. Timers are saved, so a restar
 HoneyLoop repeat what it did ten minutes ago.
 """
 import json
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,6 +108,19 @@ def wanted_kills(quests):
     return out
 
 
+def wanted_jobs(quests):
+    """Boosters, clocks and dispensers that an active quest wants used, as in "Use the Wealth
+    Clock 5 Times"."""
+    out = []
+    for q in quests:
+        for o in q.objectives if q.state is State.ACTIVE else ():
+            text = re.sub(r"[^a-z]", "", o.target.lower())
+            if o.action == "other" and not o.done and text.startswith("use"):
+                out += [k for k, j in JOBS.items() if j.group == "collect" and k not in out
+                        and re.sub(r"[^a-z]", "", j.label.lower()) in text]
+    return out
+
+
 class Board:
     """The timers, and what is due."""
     RETRY = 10 * MIN
@@ -114,11 +128,13 @@ class Board:
     def __init__(self, cfg, file=STATE, now=time.time):
         self.cfg, self.file, self.now = cfg, Path(file) if file else None, now
         self.done, self.planted, self.searched = {}, {}, []
+        self.earned = {}       # field -> [honey, seconds] measured there
         self.misses = {}       # failures in a row this session
         try:
             saved = json.loads(self.file.read_text("utf-8")) if self.file else {}
             self.done = {k: float(v) for k, v in saved.get("done", {}).items()}
             self.planted = dict(saved.get("planted", {}))
+            self.earned = {k: [float(h), float(s)] for k, (h, s) in saved.get("earned", {}).items()}
             self.searched = [str(s) for s in saved.get("searched", [])]
         except (OSError, ValueError, AttributeError):
             pass
@@ -126,9 +142,23 @@ class Board:
     def save(self):
         if self.file:
             temp = self.file.with_suffix(".tmp")
-            temp.write_text(json.dumps({"done": self.done, "planted": self.planted,
+            temp.write_text(json.dumps({"done": self.done, "planted": self.planted, "earned": self.earned,
                                         "searched": self.searched}, indent=1), "utf-8")
             temp.replace(self.file)
+
+    # --- what each field makes ----------------------------------------------------------
+    KEEP = 3 * HOUR  # of measuring; older trips count for less, because your hive improves
+
+    def earn(self, field, honey, seconds):
+        h, s = self.earned.get(field, (0.0, 0.0))
+        share = min(1.0, max(0.0, self.KEEP - seconds) / s) if s else 0.0
+        self.earned[field] = [h * share + honey, s * share + seconds]
+        self.save()
+
+    def rate(self, field):
+        """Honey a minute there, or None before two minutes were measured."""
+        h, s = self.earned.get(field, (0.0, 0.0))
+        return h / s * 60 if s >= 120 else None
 
     # --- timers -----------------------------------------------------------------------
     def every(self, job):
@@ -162,12 +192,14 @@ class Board:
         cfg, out = self.cfg["jobs"], []
         kills = [k for k in wanted_kills(quests)
                  if self.cfg["quests"]["ants" if k == "ants" else "kill"]]
-        keys = kills + [k for k in JOBS if k in cfg["on"] and k not in kills]
+        asked = wanted_jobs(quests) if self.cfg["quests"]["jobs"] else []
+        first = kills + asked
+        keys = first + [k for k in JOBS if k in cfg["on"] and k not in first]
         for key in sorted(keys, key=lambda k: k not in cfg["interrupt"] or k not in cfg["on"]):
             job = JOBS.get(key)
             if job is None or account.bees < job.bees:
                 continue
-            if key in BOOSTS and cfg["boost_for_quests"] and not any(
+            if key in BOOSTS and key not in asked and cfg["boost_for_quests"] and not any(
                     field_work(quests, account)[f] for f in BOOSTS[key]):
                 continue  # nobody needs a field that it can boost
             if interrupting and (key not in cfg["interrupt"] or key not in cfg["on"]):

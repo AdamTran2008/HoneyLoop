@@ -10,7 +10,8 @@ from . import ants, hive, travel
 from .ground import Ground
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer
-from .quests import GIVERS, GiverPolicy, State, field_work, next_field, reason, short
+from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short
+from .questlog import Referee
 from .server import Lost, others
 from .stats import Watch
 from .travel import FIELD_BEES, Account, RouteError, key_of
@@ -23,6 +24,8 @@ LABELS = {"move_speed": "Move speed", "bees": "Bees", "types": "Bee types"}
 def goal_name(o):
     if o.action == "collect":
         return "Pollen" if o.target == "any" else f"{travel.title(o.target)} pollen"
+    if o.action == "goo":
+        return "Goo" if o.target == "any" else f"{travel.title(o.target)} goo"
     if o.target == "ants":
         return "Ant Field pollen" if o.what == "pollen" else "Ants"
     return JOBS[o.target].label if o.target in JOBS else o.target[:60]
@@ -54,11 +57,16 @@ class Engine:
         self.hop_at, self.hop_seen = float("-inf"), set()
         self.done = {}  # job -> how often, for the reports
         self.tickets = 0  # spent on Ant Passes
+        self.gumdrops, self.gummed = 0, float("-inf")  # used, and when we last did
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
         self.dark, self.sprinkled, self.used = 0, None, {}
         self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
+        for giver in GIVERS:  # who had no quest for us, also before a restart
+            left = self.board.done.get(f"nothing:{giver}", float("-inf")) + self.givers.NOTHING - self.board.now()
+            if left > 0:
+                self.givers.blocked[giver] = clock() + left
         self.looked = {}  # planter slot -> fields where we already looked for it
         self.quests, self.rotation, self.respawns = [], 0, 0
         self.quests_at, self.field_time = None, 0.0
@@ -72,12 +80,39 @@ class Engine:
         self.use_stats()
 
     # --- quests -----------------------------------------------------------------------
+    GUM_EVERY = 5  # seconds; the puddles last a little longer
+
+    def goo_slot(self):
+        """The hotbar slot with gumdrops, or 0 when we shouldn't use (more of) them."""
+        q = self.cfg["quests"]
+        return q["goo"] if self.gumdrops < q["gumdrops"] else 0
+
+    def drop_gum(self, field, now):
+        if now - self.gummed > self.GUM_EVERY and self.goo_slot() and needs_goo(self.quests, field):
+            if not self.gumdrops:
+                self.log(f"Using gumdrops in {field}, a quest needs goo")
+            self.gummed = now
+            self.gumdrops += 1
+            self.game.tap(str(self.goo_slot() or self.cfg["quests"]["goo"]))
+            if not self.goo_slot():
+                self.log(f"Used {self.gumdrops} gumdrops, the most for this run")
+
     def read_quests(self, names=None):
         """With `names`, only those are looked up (faster) and the others stay as they were."""
-        names = names or self.cfg["quests"]["givers"]
+        if not names:
+            # Looking for a quest that isn't there means scrolling to the very end every time.
+            # So after one full reading, leave out who had nothing until we ask them again.
+            nothing = {q.giver for q in self.quests if q.state is State.MISSING and self.board.now()
+                       < self.board.done.get(f"nothing:{q.giver}", float("-inf")) + self.givers.NOTHING}
+            names = [g for g in self.cfg["quests"]["givers"] if g not in nothing]
         order = self.cfg["quests"]["givers"]
         kept = [q for q in self.quests if q.giver not in names and q.giver in order]
-        self.quests = sorted(kept + (self.game.read_quests(names) if names else []),
+        fresh = self.game.read_quests(names) if names else []
+        if not self.goo_slot():  # then goo is up to you, and no reason to farm somewhere
+            fresh = [replace(q, objectives=tuple(replace(o, action="other", target=f"{o.target} goo")
+                                                 if o.action == "goo" else o for o in q.objectives))
+                     for q in fresh]
+        self.quests = sorted(kept + fresh,
                              key=lambda q: order.index(q.giver) if q.giver in order else 99)
         self.quests_at = self.clock()
         for q in self.quests:
@@ -184,6 +219,9 @@ class Engine:
             self.go_home(None)
             look(giver)
             now = next((x for x in self.quests if x.giver == q.giver), None)
+            if talked and now and q.state is now.state is State.MISSING:
+                self.board.done[f"nothing:{giver}"] = self.board.now()
+                self.board.save()
             if q.state is State.COMPLETE and now and now.state in (State.ACTIVE, State.MISSING):
                 self.scene({"cheer": {"giver": q.giver, "title": q.title}})
                 self.notify("quests", f"Quest handed in: {q.title}",
@@ -649,7 +687,8 @@ class Engine:
     SLOW = 0.6  # seconds a decision may take before the walking keys go up
 
     def farm(self, field, minutes):
-        """Returns why we stopped: full / done / time / errands / interrupt / not_a_field / drifted."""
+        """Returns why we stopped: full / done / time / errands / interrupt / not_a_field / drifted
+        / strayed."""
         g = Gatherer(self.cfg["gather"], self.cfg["priority"])
         plan, game = self.cfg["plan"], self.game
         sprinkler = self.cfg["sprinkler"]
@@ -660,6 +699,7 @@ class Engine:
         g.ground = Ground(game.frame())  # we stand in the middle now
         start = last = looked = seen = self.clock()
         passed = start  # when we last came by a planter
+        referee, asked = Referee(field), start + 6  # by then the messages of the last place are gone
         game.pollen_changed()
         rose = start
         questing = bool(field_work(self.quests, self.account, self.blocked)[field])
@@ -694,6 +734,12 @@ class Engine:
                     rare_at = now
                 elif g.target and g.target.name == "rare":
                     rare_at = now
+                self.drop_gum(field, now)
+                if now - asked > 3:
+                    asked = now
+                    if other := referee.add(game.field_messages(image)):
+                        self.strayed = other
+                        return "strayed"
                 bag, spent = game.backpack(), now - start
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now
@@ -877,6 +923,7 @@ class Engine:
                 self.show("field", field, f"Going to {travel.title(field)}", self.why(field))
                 cannon = self.go("gtf", field)
             self.wish = None if self.wish == field else self.wish
+            before, began = self.game.honey(), self.clock()
             ended = self.farm(field, minutes)
         except RouteError as e:
             self.log(str(e))
@@ -895,15 +942,31 @@ class Engine:
             self.go_home(None)
             return None
         self.fails.pop(field, None)
+        if ended == "strayed":
+            self.log(f"The game says this is {travel.title(self.strayed)}, so I walk home from there")
+            self.sprinkled = None
+            self.go_home(self.strayed)
+            self.convert()
+            return field
         if ended == "drifted":  # the walk home starts in the field, so it can't work from here
             self.respawn("no pollen for a while, so we must have left the field")
             return field
         self.go_home(field)
         self.convert()
+        self.count_honey(field, before, self.clock() - began)
         if ended == "time":
             self.rotation += 1
             self.field_time = 0.0
         return field if ended in ("full", "interrupt") else None
+
+    def count_honey(self, field, before, seconds):
+        """From arriving in the field until the last pollen is honey. The bees make some on the way."""
+        after = self.game.honey()
+        if before is None or after is None or seconds < 60 or not 0 <= after - before < 1e11:
+            return
+        self.board.earn(field, after - before, seconds)
+        self.log(f"{travel.title(field)}: {short(after - before)} honey in {seconds / 60:.0f} min, "
+                 f"{short((after - before) / seconds * 60)} a minute")
 
     def why(self, field):
         return "You picked this field." if field == self.wish else reason(self.quests, field)

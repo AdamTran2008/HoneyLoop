@@ -97,13 +97,14 @@ def reason(quests, place):
     for q in quests:
         if q.state is State.ACTIVE:
             for o in q.objectives:
-                if o.action == "collect" and not o.done and _serves(o.target, place):
+                if o.action in FARMED and not o.done and _serves(o.target, place):
                     kind = f"{o.target} " if o.target in COLOR_FIELDS else ""
                     left = f"{short(o.need - o.have)} more " if o.need > o.have else ""
-                    return f"{GIVERS[q.giver][0]} needs {left}{kind}pollen from here."
+                    return f"{GIVERS[q.giver][0]} needs {left}{kind}{'goo' if o.action == 'goo' else 'pollen'} from here."
     return "No quest needs a field right now, so this is the next one on your list."
 
 
+FARMED = ("collect", "goo")  # goo comes with the pollen of flowers that gumdrops fell on
 COLOR_FIELDS = {
     "red": ["pepper", "rose", "strawberry", "mushroom"],
     "blue": ["pinetree", "bamboo", "blueflower"],
@@ -116,10 +117,15 @@ def _serves(target, place):
     return t == "any" or t == place or place in COLOR_FIELDS.get(t, ())
 
 
+def needs_goo(quests, place):
+    return any(o.action == "goo" and not o.done and _serves(o.target, place)
+               for q in quests if q.state is State.ACTIVE for o in q.objectives)
+
+
 def field_work(quests, account, blocked=()):
     """Count how many unfinished objectives each reachable field would progress."""
     todo = [o for q in quests if q.state is State.ACTIVE
-            for o in q.objectives if o.action == "collect" and not o.done]
+            for o in q.objectives if o.action in FARMED and not o.done]
     places = [f for f in FIELD_BEES if reachable(f, account) and f not in blocked]
     named = {key_of(o.target) for o in todo}
     work = Counter()

@@ -73,6 +73,48 @@ def number(text):
     return int(re.sub(r"\D", "", re.sub("[oO]", "0", text)) or 0)
 
 
+def fields_in(texts):
+    """[(message, field)] for lines such as "+891 Honey (from Pine Tree Forest)". The f of "from"
+    is often read as a t."""
+    out = []
+    for t in texts:
+        flat = re.sub(r"\W", "", t.lower())
+        m = re.search(r"[ft]rom(.+)$", flat)
+        field = m and next((f for f in FIELD_BEES if re.match(f + r"(field|fiet|patch|forest|top)", m[1])
+                            or f in ("blueflower", "pinetree", "mountaintop") and m[1].startswith(f)), None)
+        if field:
+            out.append((flat, field))
+    return out
+
+
+class Referee:
+    """The game's messages say in which field we really are. One message can come from a token at
+    the border, so only two different ones, with none from our own field between them, count."""
+
+    def __init__(self, field):
+        self.field, self.seen, self.others = field, set(), []
+
+    def add(self, messages):
+        """Returns the other field we strayed into, or None."""
+        for text, field in messages:
+            if text in self.seen:  # it stays on the screen for some seconds
+                continue
+            self.seen.add(text)
+            if field == self.field:
+                self.others = []
+            else:
+                self.others = [f for f in self.others if f == field] + [field]
+        return self.others[0] if len(self.others) >= 2 else None
+
+
+def honey(texts):
+    """The amount from the honey counter, "Honey 4,157,977,064 (+414/sec)", or None."""
+    for t in texts:
+        if re.fullmatch(r"\d{1,3}(?:[,.]\d{3})*", t.strip()):
+            return number(t)
+    return None
+
+
 def blocks(lines):
     """Join the one to three lines that share a box. Boxes are at least 25 px apart."""
     out = []
@@ -106,6 +148,13 @@ def objective(text):
         mob = next((job for words, job in MOBS.items() if words in body), None)
         # "Defeat 100 ants" and the like: we know it is a fight, but not one we can do.
         return Objective("kill" if mob else "other", mob or body, finished, *count)
+    # In "Goo. 0/6" the two o's can be taken for zeros of the number.
+    goo = re.search(r"^collecto*go*(?:from(?:the)?(\w+))?$", body)
+    if goo:
+        place = goo[1] or ""
+        color = next((c for c in ("red", "blue", "white") if place == f"{c}flowers"), None)
+        field = next((f for f in FIELD_BEES if place.startswith(f)), None)
+        return Objective("goo", color or field or ("any" if not place else place), finished, *count, "goo")
     if not body.startswith("collect") or not m:
         return Objective("other", text[:(done or progress).start()].strip(), finished, *count)
     place = m[1]

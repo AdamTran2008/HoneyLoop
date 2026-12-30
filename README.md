@@ -138,14 +138,14 @@ it hasn't been seen working in the real game yet.
 | Feature | Status |
 |---|---|
 | Token detection | live |
-| Staying in the field by looking at the ground | live for most of an hour in Pepper, Pine Tree and Pineapple; fog took it out once, standing still in fog is built |
+| Staying in the field by looking at the ground | live for most of an hour in Pepper, Pine Tree and Pineapple; drifted into Pumpkin and Cactus from Pine Tree; a stricter colour limit and reading the game's own messages are built |
 | Claiming a hive and correcting a wrong hive number | live |
 | Reading move speed, bees and other stats | live |
 | Reading quests, also half-finished ones | live |
 | Walking without the red cannon | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower, Strawberry, Bamboo, Spider, Pumpkin; other fields built |
 | Black, Mother, Science and Panda Bear | live |
 | Polar Bear | live |
-| Spirit Bear | walk and quest reading live, handing in built; pollen tasks only, no goo or Wind Shrine donations |
+| Spirit Bear | walk and quest reading live, handing in built; pollen and goo tasks, no Wind Shrine donations |
 | Farming on where a bug was just killed | live |
 | Reads a prompt before pressing E, so it can't send trade requests | live |
 | Brown Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
@@ -155,6 +155,7 @@ it hasn't been seen working in the real game yet.
 | Vicious Bee, Commando Chick, Tunnel Bear | built |
 | Wealth Clock | live |
 | Ant Pass dispenser, Red and Blue Field Booster | live |
+| Blueberry Dispenser | live |
 | Other dispensers, Memory Match | built |
 | Interrupting gathering for a job | live (Mondo Chick) |
 | Turning to find a free hive | live |
@@ -175,7 +176,10 @@ it hasn't been seen working in the real game yet.
 | Alt accounts | built |
 | Graphics quality | read from Roblox's settings; advice only |
 | Ant Challenge: dodges mowers and ants, plays until ant quests are done, can buy passes with tickets, keeps your old amulet | experimental: finished a 10 million Ant Field quest live, about 260,000 pollen a pass on the hive it was tested with |
-| Robo Bear Challenge, blooms, goo quests | not built |
+| Goo quests, with gumdrops from a hotbar slot you choose | built |
+| Using boosters, clocks and dispensers because a quest asks for it | built |
+| Honey a minute measured for each field | built |
+| Robo Bear Challenge, blooms | not built |
 
 ## Tests
 

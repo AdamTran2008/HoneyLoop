@@ -144,6 +144,8 @@ class FakeGame(Keys):
         return changed
 
     def backpack(self): return self.bag
+    def honey(self): return None
+    def field_messages(self, image): return []
     def bag_done(self): return self.bag == 0
     def swing(self, on): self.swinging, self.home = on, False
     def hold(self, keys): pass

@@ -23,6 +23,7 @@ class Game:
         self.stopped, self.paused = threading.Event(), threading.Event()
         self.offset = self.tried = None
         self._news, self._news_text, self._news_at = None, "", 0.0
+        self._field_read, self._field_at = None, 0.0
         self._looked = self._seen_ui = time.perf_counter()
 
     def focus(self):
@@ -197,6 +198,14 @@ class Game:
     def backpack(self):
         image = self.frame()
         return vision.backpack(image, vision.ui_offset(image))
+
+    def honey(self):
+        """How much honey you have, or None if it can't be read."""
+        image = self.frame()
+        y, mid = self.offset_y(image), image.shape[1] // 2
+        crop = image[max(0, y - 14):y + 36, max(0, mid - 300):mid - 5]
+        crop = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        return questlog.honey([l.text for l in self.reader(crop)])
 
     def pollen_changed(self):
         """Has the pollen number changed since the last call? Finer than the percentage."""
@@ -476,6 +485,19 @@ class Game:
             h, w = image.shape[:2]
             self._news = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
         return self._news_text
+
+    def field_messages(self, image):
+        """What the messages at the bottom right say about fields, as [(message, field)]. Read in
+        the background: this returns the reading that was started by the call before."""
+        out, waiting, now = [], self._field_read, time.perf_counter()
+        if waiting is not None and now - self._field_at < 15:  # else it is about an earlier place
+            if not waiting.done():
+                return out
+            out = questlog.fields_in(l.text for l in waiting.result())
+        h, w = image.shape[:2]
+        self._field_at = now
+        self._field_read = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
+        return out
 
     def has_prompt(self):
         """Is any "press E" box showing?"""
