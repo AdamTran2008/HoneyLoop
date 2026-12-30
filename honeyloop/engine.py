@@ -6,6 +6,7 @@ import time
 from dataclasses import replace
 
 from . import ants, hive, travel
+from .ground import Ground
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer
 from .quests import GIVERS, GiverPolicy, State, field_work, next_field, reason, short
@@ -55,6 +56,7 @@ class Engine:
         self.dark, self.sprinkled, self.used = 0, None, {}
         self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
+        self.looked = {}  # planter slot -> fields where we already looked for it
         self.quests, self.rotation, self.respawns = [], 0, 0
         self.quests_at, self.field_time = None, 0.0
         self.avoid = set()   # (kind, place) whose cannon route went wrong
@@ -75,6 +77,8 @@ class Engine:
                              key=lambda q: order.index(q.giver) if q.giver in order else 99)
         self.quests_at = self.clock()
         for q in self.quests:
+            if q.giver in names:
+                self.givers.saw(q, self.quests_at)
             left = [f"{o.action} {o.target}" for o in q.objectives if not o.done]
             self.log(f"{q.giver}: {q.state.value} {q.title} {'- left: ' + ', '.join(left) if left else ''}")
 
@@ -136,11 +140,12 @@ class Engine:
 
     def visit_givers(self):
         """Called at the hive with an empty backpack, so respawning afterwards is free."""
-        for q in list(self.quests):
+        for giver in [q.giver for q in self.quests]:
+            q = next(x for x in self.quests if x.giver == giver)  # as last read
             visit = self.givers.should_visit(q, self.clock())
-            if not visit and q.state in (State.MISSING, State.COMPLETE):
-                self.read_quests()  # confirm before spending a trip
-                q = next(x for x in self.quests if x.giver == q.giver)
+            if not visit and self.givers.wants(q, self.clock()):
+                self.read_quests([giver])  # confirm before spending a trip
+                q = next(x for x in self.quests if x.giver == giver)
                 visit = self.givers.should_visit(q, self.clock())
             if not visit:
                 continue
@@ -148,15 +153,20 @@ class Engine:
             done = q.state is State.COMPLETE
             self.show("bear", q.giver, f"Visiting {GIVERS[q.giver][0]}",
                       f"{q.title} is finished, so it gets handed in." if done else "To pick up the next quest.")
+            talked = False
             try:
                 self.go("gtq", q.giver)
-                if not self.game.talk():
+                talked = self.game.talk()
+                if talked and done:  # that handed it in; asking again gets the next one
+                    self.game.wait(1.5)
+                    self.game.talk()
+                if not talked:
                     self.log(f"{q.giver}: reached the end of the route but saw no prompt")
             except RouteError as e:
                 self.log(f"{q.giver}: {e}")
-            self.givers.went(q)
+            self.givers.went(q, talked)
             self.go_home(None)
-            self.read_quests()
+            self.read_quests([giver])
             now = next((x for x in self.quests if x.giver == q.giver), None)
             if q.state is State.COMPLETE and now and now.state in (State.ACTIVE, State.MISSING):
                 self.scene({"cheer": {"giver": q.giver, "title": q.title}})
@@ -288,7 +298,8 @@ class Engine:
         rush = self.cfg["jobs"]["interrupt"]
 
         def extra(t):
-            return t.job.group in ("collect", "memory") and t.job.key not in BOOSTS and t.job.key not in rush
+            return t.job.kind == "plant" or t.job.group in ("collect", "memory") \
+                and t.job.key not in BOOSTS and t.job.key not in rush
         while True:
             task = next((t for t in self.board.due(self.account, self.quests, self.dark >= 3)
                          if (t.job.key, str(t.slot)) not in went and not (extra(t) and extras >= self.EXTRAS)), None)
@@ -314,8 +325,10 @@ class Engine:
                       self.job_reason(job))
             result = "unreachable"
             try:
-                self.go(self.kind_of(kind, place), place)
+                cannon = self.go(self.kind_of(kind, place), place)
                 result = action(job, place, task.slot)
+                if cannon and result in ("no prompt", "didn't see it"):
+                    self.no_cannon(self.kind_of(kind, place), place)
             except RouteError as e:
                 self.log(f"{job.label}: {e}")
             said = f"ready in {result // 60} min" if isinstance(result, int) else result
@@ -345,22 +358,31 @@ class Engine:
         return "gtf" if kind == "gtp" and key_of(place) not in travel.DATA["routes"]["gtp"] else kind
 
     def look_for(self, slot):
-        """The hotbar shows x0, so this planter may already stand somewhere. Look once through the
-        fields chosen for it, then leave it until the slot has one again."""
+        """The hotbar shows x0, so this planter may already stand somewhere. Look in one of the
+        fields chosen for it on each trip, then leave it until the slot has one again."""
         n = slot["slot"]
         if str(n) in self.board.searched:
             return self.board.later(slot, 1800)
-        self.log(f"No {slot['kind']} planter left in slot {n}, looking if one is already placed")
+        looked = self.looked.setdefault(n, set())
+        if not looked:
+            self.log(f"No {slot['kind']} planter left in slot {n}, looking if one is already placed")
         taken = {p["field"] for p in self.board.planted.values()}
         for field in slot["fields"]:
-            if key_of(field) in taken or not travel.reachable(field, self.account):
+            if key_of(field) in taken | looked or not travel.reachable(field, self.account):
                 continue
+            looked.add(key_of(field))
             self.show("job", field, f"Looking for a planter in {travel.title(field)}",
                       f"Slot {n} is empty, so it may be growing here.")
             result = False
             try:
-                self.go(self.kind_of("gtp", field), field)
+                kind = self.kind_of("gtp", field)
+                cannon = self.go(kind, field)
                 result = self.game.press_e()
+                if result is False and cannon:  # it may have landed beside the field
+                    self.no_cannon(kind, field)
+                    self.go_home(None)
+                    self.go(kind, field)
+                    result = self.game.press_e()
                 if result is True:
                     if self.game.answer("No"):  # asked only when it isn't fully grown
                         result = 1200
@@ -376,6 +398,8 @@ class Engine:
             if result:
                 self.log(f"Found the planter in {field}, still growing")
                 return self.board.found(slot, field, result)
+            return None  # the next field on the next trip
+        looked.clear()
         self.log("Didn't find it. If you know where it is, choose the field on the Planters page")
         self.board.search(slot, needed=False)
         self.board.later(slot, 1800)
@@ -581,6 +605,8 @@ class Engine:
                   and key_of(f[0]) not in self.blocked]
         return usable[self.rotation % len(usable)] if usable else ["Sunflower", 15]
 
+    SLOW = 0.6  # seconds a decision may take before the walking keys go up
+
     def farm(self, field, minutes):
         """Returns why we stopped: full / done / time / interrupt / not_a_field / drifted."""
         g = Gatherer(self.cfg["gather"], self.cfg["priority"])
@@ -590,7 +616,9 @@ class Engine:
             self.status("Placing sprinklers", field)
             game.sprinkle(sprinkler["kind"], sprinkler["slot"])
             self.sprinkled = field
-        start = last = looked = self.clock()
+        g.ground = Ground(game.frame())  # we stand in the middle now
+        start = last = looked = seen = self.clock()
+        passed = start  # when we last came by a planter
         game.pollen_changed()
         rose = start
         questing = bool(field_work(self.quests, self.account, self.blocked)[field])
@@ -598,14 +626,25 @@ class Engine:
         self.status("Gathering", field)
         self.farmed = True
         self.show("field", field, f"Farming {travel.title(field)}", self.why(field))
+        game.let_go_after(self.SLOW)
         try:
             while True:
                 image = game.frame()
                 found = self.detector(image) if self.detector else []
                 now = self.clock()
                 if held:
-                    g.moved(held, now - last, game.pace())
+                    g.moved(held, min(now - last, self.SLOW), game.pace())
                 last = now
+                if now - seen > 0.4:
+                    seen = now
+                    g.look(image)
+                    if now - passed > 1 and (kind := game.planter_here()):
+                        passed = now + 120
+                        game.release()
+                        self.pass_planter(kind, field)
+                        last = rose = self.clock()
+                        held = ()
+                        continue
                 game.swing(True)
                 held = g.step(found, image.shape[1], image.shape[0])
                 game.hold(held)
@@ -657,6 +696,7 @@ class Engine:
                 if not questing and self.field_time + spent > minutes * 60:
                     return "time"
         finally:
+            game.let_go_after(None)
             game.release()
             if not questing:
                 self.field_time += self.clock() - start
@@ -664,6 +704,20 @@ class Engine:
                 for job in JOBS.values():
                     if job.group == "bugs" and ("gtf", field) in job.stops:
                         self.board.stamp(job, field)
+
+    def pass_planter(self, kind, field):
+        """While farming we came by one of our own planters. Only its owner gets the prompt."""
+        slot = next((s for s in self.cfg["planters"]["slots"] if s["kind"].lower() == kind), None)
+        if not self.cfg["planters"]["on"] or not slot or self.game.press_e(seek=False) is not True:
+            return
+        if self.game.answer("No"):  # asked only when it isn't fully grown
+            if str(slot["slot"]) not in self.board.planted:
+                self.log(f"Found the {slot['kind']} planter in {field}, still growing")
+                self.board.found(slot, field, 1200)
+            return
+        self.log(f"Harvested the {slot['kind']} planter in {field}")
+        self.board.harvested(slot)
+        self.done["Harvest planter"] = self.done.get("Harvest planter", 0) + 1
 
     def use_hotbar(self, now):
         for use in self.cfg["hotbar"]["uses"]:

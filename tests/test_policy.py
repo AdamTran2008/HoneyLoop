@@ -166,3 +166,72 @@ def test_cut_stays_square_at_the_edge():
     img = np.zeros((300, 400, 3), np.uint8)
     for box in ((-5, -5, 40, 60), (380, 280, 420, 320), (100, 100, 160, 150)):
         assert cut(img, box).shape == (SIZE, SIZE, 3)
+
+
+def test_keys_go_up_when_a_decision_takes_too_long(monkeypatch):
+    import time
+    from honeyloop.keys import Controller
+    c, sent = Controller(), []
+    monkeypatch.setattr(c, "_key", lambda name, up: sent.append((name, up)))
+    c.let_go_after(0.15)
+    c.hold({"w"})
+    time.sleep(0.05)
+    c.hold({"w"})
+    assert c.held == {"w"}
+    time.sleep(0.4)
+    assert not c.held and sent == [("w", False), ("w", True)]
+    c.let_go_after(None)
+    c.hold({"w"})
+    time.sleep(0.3)
+    assert c.held == {"w"}
+
+
+def test_the_sorter_always_gets_batches_of_one_size():
+    from honeyloop.kinds import GROUPS, SIZE, Sorter
+    import numpy as np
+    import torch
+    s, sizes = Sorter.__new__(Sorter), []
+
+    def net(x):
+        sizes.append(len(x))
+        return torch.zeros(len(x), len(GROUPS))
+    s.net, s.device = net, "cpu"
+    for n in (1, 7, 16, 17, 40):
+        assert len(s.scores([np.zeros((SIZE, SIZE, 3), np.uint8)] * n)) == n
+    assert set(sizes) == {Sorter.BATCH}
+
+
+def field_picture(dx=0, dy=0, picked=False):
+    """A field with red and white flowers on a white path, seen from (dx, dy) pixels off its middle."""
+    import numpy as np
+    p = np.full((1008, 1920, 3), 225, np.uint8)
+    x0, x1, y0, y1 = 560 - dx, 1360 - dx, 380 - dy, 800 - dy
+    p[max(0, y0):y1, max(0, x0):x1] = (60, 150, 60)
+    for x in range(max(0, x0), x1 - 20, 48):
+        for y in range(max(0, y0), y1 - 20, 40):
+            p[y:y + 14, x:x + 14] = (40, 40, 220) if (x + y) // 8 % 2 else (240, 240, 240)
+    if picked:
+        p[480 - dy:700 - dy, 800 - dx:1120 - dx] = 225
+    return p
+
+
+def test_sees_where_the_field_is():
+    from honeyloop.ground import Ground
+    g = Ground(field_picture())
+    assert g.here and g.way_back() is None and g.on_field(960, 560) and not g.on_field(300, 560)
+    x, y = g.look(field_picture(150, 60), (0, 0))
+    assert 8 < x < 16 and 3 < y < 11  # studs to the right and towards the camera
+    g.look(field_picture(picked=True), (0, 0))  # picked flowers are white like the path
+    assert g.here and g.on_field(960, 560)
+    for _ in range(2):
+        g.look(field_picture(620), (0, 0))
+    assert not g.here and g.way_back()[0] < 0  # we walked off to the right: go left
+
+
+def test_ignores_tokens_beside_the_field():
+    from honeyloop.ground import Ground
+    g = Gatherer(CFG, {"rare": 6, "token": 1})
+    g.ground = Ground(field_picture())
+    assert g.step([Detection("rare", .9, 300, 560)], 1920, 1008) and g.target is None
+    g.step([Detection("rare", .9, 300, 560), Detection("token", .9, 1100, 560)], 1920, 1008)
+    assert g.target.name == "token"

@@ -330,7 +330,7 @@ class Arena:
 def enter(game):
     """From the round pad in front of the arena, on its prompt."""
     for _ in range(6):  # it gives seconds while the dispenser's "not ready" is still on screen
-        if game.press_e() is True:
+        if game.press_e(seek=False) is True:
             break
         game.wait(1)
     else:
@@ -357,7 +357,7 @@ def buy(game, most=10):
     text = game.banner(game.frame())
     price = re.search(r"(\d+)\s*Ticket", text, re.I)
     paid = int(price[1]) if price and "pass" in text.lower() and int(price[1]) <= most else 0
-    if paid and game.press_e() is not True:
+    if paid and game.press_e(seek=False) is not True:
         paid = 0
     walk(game, ("wd", 10), ("d", 6))
     return paid

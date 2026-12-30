@@ -98,8 +98,9 @@ def test_bugs_our_bees_beat_to_it_count_as_killed():
 
 
 def test_slot_from_measured_walks():
-    assert vision.slot_from_tiles(19.5) == vision.slot_from_tiles(19.3) == 2
-    assert vision.slot_from_tiles(28.6) == 3 and vision.slot_from_tiles(24.0) is None
+    assert vision.slot_from_tiles(41.50) == vision.slot_from_tiles(41.48) == 5  # measured in the game
+    assert vision.slot_from_tiles(5) == 1 and vision.slot_from_tiles(50.7) == 6
+    assert vision.slot_from_tiles(37) is None  # stuck on something else
 
 
 # --- saved choices -------------------------------------------------------------------

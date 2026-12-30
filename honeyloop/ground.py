@@ -1,0 +1,114 @@
+"""Where is the field? Adding up our steps goes wrong after a while, so we look at the ground.
+
+In the middle of a field we learn which colours its ground has. Later the picture is cut into
+small blocks, and a block with about the same mix of colours is field. That works for every field
+without training, also at night, because it learns again on each visit and keeps adjusting.
+Picked flowers leave white squares, so only grass counts, and all that lies between grass is field.
+"""
+import cv2
+import numpy as np
+
+ROWS, COLS = 18, 32           # blocks in the picture
+HUES, SATS = 12, 4            # colour bins; the brightness is left out, it changes at night
+PLAYER = (0.50, 0.55)
+SAME = 0.5                    # how much of the colour mix must match
+# Fractions of the picture's height for one stud, sideways and away from the camera.
+STUD = (0.0129, 0.009)
+
+
+def mixes(image):
+    """The mix of colours of each block, as an array (ROWS, COLS, bins). White, grey and black
+    are left out."""
+    small = cv2.resize(image, (COLS * 12, ROWS * 12), interpolation=cv2.INTER_AREA)
+    h, s, _ = cv2.split(cv2.cvtColor(small, cv2.COLOR_BGR2HSV))
+    sat = np.digitize(s, (45, 100, 170))
+    # Without colour the hue means nothing.
+    bins = np.where(sat == 0, 0, 1 + (sat - 1) * HUES + h // 15).astype(int)
+    n = 1 + (SATS - 1) * HUES
+    blocks = bins.reshape(ROWS, 12, COLS, 12).transpose(0, 2, 1, 3).reshape(ROWS * COLS, -1)
+    out = np.zeros((ROWS * COLS, n), np.float32)
+    np.add.at(out, (np.repeat(np.arange(ROWS * COLS), 144), blocks.ravel()), 1 / 144)
+    return out.reshape(ROWS, COLS, n)[:, :, 1:]
+
+
+class Ground:
+    """Create it in the middle of the field, then call `look` now and then."""
+
+    def __init__(self, image):
+        self.size, self.field, self.home, self.here = image.shape[:2], None, None, True
+        self.middle, self.outside, self.mix, self.full = None, 0, None, None
+        m = mixes(image)
+        r, c = self.spot(*PLAYER)
+        part = m[r - 2:r + 5, c - 8:c + 9].reshape(-1, m.shape[2])
+        grass = part[part.sum(axis=1) > 0.45]
+        if len(grass) >= 6:
+            self.mix = np.median(grass, axis=0)
+            self.look(image, (0.0, 0.0))
+
+    @staticmethod
+    def spot(x, y):
+        return min(ROWS - 1, max(0, int(y * ROWS))), min(COLS - 1, max(0, int(x * COLS)))
+
+    @staticmethod
+    def hull(parts):
+        out = np.zeros((ROWS, COLS), np.uint8)
+        cv2.fillConvexPoly(out, cv2.convexHull(np.vstack(parts).astype(np.int32)), 1)
+        return out
+
+    def look(self, image, pos):
+        """`pos` is where we think we are, in studs from the middle. Returns a better guess, or
+        the same one if too little of the field can be seen."""
+        if self.mix is None:
+            return pos
+        m = mixes(image)
+        soft = np.stack([cv2.blur(m[:, :, b], (3, 3)) for b in range(m.shape[2])], axis=2)
+        same = (np.minimum(soft, self.mix).sum(axis=2) > SAME * self.mix.sum()).astype(np.uint8)
+        same[:3] = 0  # honey, pollen and menus
+        n, label, info, _ = cv2.connectedComponentsWithStats(same, connectivity=4)
+        h, w = self.size
+        area = info[:, cv2.CC_STAT_AREA]
+        block, stud = np.array((w / COLS, h / ROWS)), np.array(STUD) * h
+        # Another field can look alike, so start with the part nearest to us. Others join it only
+        # while the whole stays about as large as the field looked when we came.
+        me = np.array(PLAYER) * (COLS, ROWS)
+        parts = [np.argwhere(label == i)[:, ::-1] for i in range(1, n) if area[i] >= 5]
+        if not parts or max(map(len, parts)) < 0.03 * same.size:
+            self.field, self.here = None, False
+            self.outside += 1
+            return pos
+        parts.sort(key=lambda p: np.hypot(*(p + 0.5 - me).T).min() - 0.02 * len(p))
+        whole = self.hull(parts[:1])
+        used = parts[:1]
+        middle = parts[0].mean(axis=0)
+        for p in sorted(parts[1:], key=lambda p: np.hypot(*(p.mean(axis=0) - middle))):
+            more = self.hull(used + [p])
+            if more.sum() <= 1.15 * (self.full or 1.5 * whole.sum()):
+                used, whole = used + [p], more
+        self.field = whole > 0
+        rows, cols = np.nonzero(self.field)
+        self.middle = np.array((cols.mean() + 0.5, rows.mean() + 0.5)) * block
+        r, c = self.spot(*PLAYER)
+        self.here = bool(self.field[r - 1:r + 2, c - 1:c + 2].mean() > 0.3)
+        self.outside = 0 if self.here else self.outside + 1
+        near = same[r - 1:r + 4, c - 3:c + 4] > 0
+        if near.mean() > 0.6:  # the light changes slowly, so keep learning
+            self.mix = 0.95 * self.mix + 0.05 * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
+        if self.home is None:
+            self.home, self.full = self.middle, self.field.sum()
+        if not 0.8 < self.field.sum() / self.full < 1.25:
+            return pos
+        return tuple(float(v) for v in (self.home - self.middle) / stud)
+
+    def on_field(self, x, y):
+        """Is the ground below this token part of the field? True as well if we never knew."""
+        if self.mix is None or self.home is None:
+            return True
+        r, c = self.spot(x / self.size[1], y / self.size[0] + 0.03)
+        return self.field is not None and bool(self.field[max(0, r - 1):r + 2, max(0, c - 1):c + 2].mean() > 0.4)
+
+    def way_back(self):
+        """(dx, dy) on the screen to the middle of the field while we are beside it, else None."""
+        if self.field is None or self.outside < 2:
+            return None
+        h, w = self.size
+        return self.middle[0] - PLAYER[0] * w, self.middle[1] - PLAYER[1] * h

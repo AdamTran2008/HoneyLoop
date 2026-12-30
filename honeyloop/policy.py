@@ -41,6 +41,14 @@ class Gatherer:
         self.rest_until = 0.0   # ignore tokens until then
         self.path = []          # [keys, studs] walked lately, newest last
         self.returning = False  # we left the field: retrace the path backwards
+        self.ground = None      # a ground.Ground, once we stand in the middle of a field
+
+    def look(self, image):
+        """Correct our position with what the picture shows. Half of the way at a time, because
+        bees and bubbles hide parts of the field."""
+        if self.ground:
+            seen = self.ground.look(image, self.pos)
+            self.pos = tuple((a + b) / 2 for a, b in zip(self.pos, seen))
 
     def moved(self, keys, dt, speed):
         """speed is in studs per second and must include haste, or we drift out of the field."""
@@ -68,6 +76,10 @@ class Gatherer:
 
     def step(self, detections, width, height):
         """Return the keys to hold right now."""
+        back = self.ground and self.ground.way_back()
+        if back:
+            self.target = None
+            return keys_for(*back)
         if self.returning and self.path:
             self.target = None
             return tuple(OPPOSITE[k] for k in self.path[-1][0])
@@ -82,7 +94,7 @@ class Gatherer:
             dist = math.hypot(dx, dy) / height
             if dist < self.cfg["reach"] or self._leaves_leash(dx, dy):
                 continue
-            if not worth[i]:
+            if not worth[i] or self.ground and not self.ground.on_field(d.x, d.y):
                 continue
             # Others right next to it are collected in the same walk.
             near = sum(w for j, (o, w) in enumerate(zip(detections, worth)) if j != i and math.hypot(

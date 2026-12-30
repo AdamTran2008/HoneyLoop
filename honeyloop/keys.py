@@ -1,5 +1,6 @@
 """Keyboard and mouse output through the normal Windows SendInput API."""
 import ctypes
+import threading
 import time
 from ctypes import wintypes as w
 
@@ -42,6 +43,22 @@ def pressed(vk):
 class Controller:
     def __init__(self):
         self.held, self.mouse = set(), False
+        self.lock, self.held_at, self.limit, self.watcher = threading.RLock(), 0.0, None, None
+
+    def let_go_after(self, seconds):
+        """While farming, every decision holds its keys again. If one takes longer than this, the
+        keys go up, or a slow moment would walk us out of the field. None switches it off."""
+        self.limit, self.held_at = seconds, time.perf_counter()
+        if seconds and not self.watcher:
+            self.watcher = threading.Thread(target=self._watch, daemon=True)
+            self.watcher.start()
+
+    def _watch(self):
+        while True:
+            time.sleep(0.05)
+            with self.lock:
+                if self.limit and self.held and time.perf_counter() - self.held_at > self.limit:
+                    self.hold(())
 
     def _key(self, name, up):
         event = Input(type=1)
@@ -51,11 +68,13 @@ class Controller:
     def hold(self, names):
         """Hold exactly these keys, changing only what differs."""
         names = set(names)
-        for k in self.held - names:
-            self._key(k, True)
-        for k in names - self.held:
-            self._key(k, False)
-        self.held = names
+        with self.lock:
+            for k in self.held - names:
+                self._key(k, True)
+            for k in names - self.held:
+                self._key(k, False)
+            self.held = names
+            self.held_at = time.perf_counter()
 
     def repeat(self):
         """Press the held walking keys again, as a real keyboard does. The game can miss a

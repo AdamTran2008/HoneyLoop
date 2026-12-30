@@ -83,6 +83,19 @@ class Game:
         self.up(key)
         self.wait(0.12)
 
+    def let_go_after(self, seconds):
+        self.ctl.let_go_after(seconds)
+
+    def jump(self, times):
+        """Opens or closes the glider. At cannon speed, 0.17 s between two presses instead of
+        0.01 s made us fly over Polar Bear, so there is no time for the usual tap."""
+        self.check()
+        keys = set(self.ctl.held)
+        for i in range(2 * times):
+            if i:
+                time.sleep(0.005)
+            self.ctl.hold(keys - {"space"} if i % 2 else keys | {"space"})
+
     def swing(self, on):
         self.check()
         self.ctl.swing(on)
@@ -464,7 +477,42 @@ class Game:
             self._news = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
         return self._news_text
 
-    def press_e(self):
+    def has_prompt(self):
+        """Is any "press E" box showing?"""
+        image = self.frame()
+        y, mid = self.offset_y(image), image.shape[1] // 2
+        return vision.find(image[y:y + 125, max(0, mid - 400):mid + 400], "e_button", 30) is not None
+
+    def planter_here(self):
+        """The kind of our own planter that we could harvest right here ("candy"), or None."""
+        if not self.has_prompt():
+            return None
+        image = self.frame()
+        y, mid = self.offset_y(image), image.shape[1] // 2
+        text = " ".join(l.text for l in self.reader(image[y:y + 125, mid - 300:mid + 300].copy())).lower()
+        m = re.search(r"harvest\s*the\s*(\w+?)\s*planter", text)
+        return m and m[1]
+
+    def seek(self):
+        """A route can end a few steps beside the thing. Feel around for its prompt: forwards (also
+        up a ladder) at some places to the left, then to the right."""
+        moved = [0, 0]
+        for side in "aaadddddd":
+            for key, tiles in ((side, 1), ("w", 1), ("w", 1)):
+                self.down(key)
+                try:
+                    self.travel(tiles)
+                finally:
+                    self.up(key)
+                moved[0 if key == "w" else 1] += tiles if key != "a" else -tiles
+                if self.has_prompt():
+                    self.wait(0.2)
+                    self.sought = f"{moved[0]} forwards, {abs(moved[1])} {'left' if moved[1] < 0 else 'right'}"
+                    return True
+        self.sought = "nothing"
+        return False
+
+    def press_e(self, seek=True):
         """Use the thing in front of us. True, False if there is no prompt, or the seconds left
         when it says it isn't ready yet."""
         for _ in range(8):
@@ -476,7 +524,7 @@ class Game:
                 self.wait(1.2)
                 return True
             self.wait(0.25)
-        return False
+        return seek and self.seek() and self.press_e(seek=False)
 
     def slot_count(self, slot):
         """The little "x3" on a hotbar slot, or None if it can't be read."""
@@ -602,29 +650,48 @@ class Game:
             self.wait(0.4)
         return None
 
+    def to_ramp(self):
+        """With "d" held: go on until the side of the ramp stops us, which is when the picture
+        stands still. Every route then starts at the same place, whatever our hive and boosts.
+        Returns the tiles walked, or None if we never clearly stopped."""
+        gone, still, before = 0.0, None, None
+        last = pressed = time.perf_counter()
+        while gone < 60:  # even from hive 6 we are there by now
+            speed, picture = self.pace(), vision.small(self.frame())
+            now = time.perf_counter()
+            if self.paused.is_set():
+                self.check()
+                last, before = time.perf_counter(), None
+                continue
+            gone += speed * (now - last) / 4
+            last = now
+            if now - pressed > 0.1:
+                pressed = now
+                self.ctl.repeat()
+            if before is not None and vision.stands_still(before, picture):
+                still = still or (gone, now)
+                if now - still[1] > 0.3:
+                    if vision.slot_from_tiles(still[0]):
+                        return still[0]
+                    self.tap("space")  # stuck on something else on the way
+                    still = None
+            else:
+                still = None
+            before = picture
+        return None
+
     def measure_slot(self):
-        """Walk from our hive to the red cannon and work out our slot from the distance."""
+        """Work out our slot from the distance between our hive and the ramp."""
         self.hold({"w"})
-        self.travel(2.5)  # closer to the wall, we would get stuck on the neighbours' hives
+        self.travel(5)
         self.hold({"d"})
-        gone, last = 0.0, time.perf_counter()
-        hop = last
         try:
-            while gone < 62:
-                speed = self.pace()
-                now = time.perf_counter()
-                gone += speed * (now - last) / 4
-                last = now
-                if self.prompt("bm_redcannon"):
-                    return vision.slot_from_tiles(gone)
-                if now - hop > 0.55:
-                    hop = now
-                    self.hold({"d", "space"})
-                    time.sleep(0.05)
-                    self.hold({"d"})
+            gone = self.to_ramp()
+            self.hold({"s"})  # back to the line of the pads, to find ours again
+            self.travel(4)
         finally:
             self.release()
-        return None
+        return gone and vision.slot_from_tiles(gone)
 
     def at_last_hive(self):
         return vision.last_hive(self.frame())
@@ -690,8 +757,7 @@ class Game:
 
     def talk(self):
         """Press E at a quest giver and click through the dialogue."""
-        image = self.frame()
-        if vision.find(image[:image.shape[0] // 2], "e_button", 30) is None:
+        if not self.has_prompt() and not self.seek():
             return False
         self.tap("e")
         self.wait(2)

@@ -1,6 +1,8 @@
 """Hive start, routes from your stats, boosters by quest, planters that are used up."""
 import pytest
 
+import numpy as np
+
 from honeyloop import travel
 from honeyloop.jobs import BOOSTS, JOBS
 from honeyloop.quests import Objective, State, reason
@@ -101,7 +103,12 @@ def test_used_up_planter_is_looked_for_once(monkeypatch):
     e.cfg["planters"].update(on=True, slots=[MINE])
     g.slot_count, g.press_e, g.answer = lambda n: 0, lambda: False, lambda w: None
     e.do_jobs()
+    assert not went  # farming comes first
+    e.farmed = True
+    for _ in range(3):  # one field on each trip home
+        e.do_jobs()
     assert [p for _, p in went] == ["Clover", "Dandelion"]
+    assert not e.board.due(e.account, interrupting=True)
     went.clear()
     g.time += 3600
     e.do_jobs()
@@ -117,6 +124,7 @@ def test_a_planter_placed_by_hand_is_harvested_or_remembered(monkeypatch):
         e, went = engine(g, bees=41), places(monkeypatch)
         e.cfg["planters"].update(on=True, slots=[MINE])
         g.slot_count, g.answer = lambda n: 0, lambda w, asks=asks: asks
+        e.farmed = True
         e.do_jobs()
         assert [p for _, p in went] == ["Clover"]
         assert {k: v["field"] for k, v in e.board.planted.items()} == planted
@@ -158,3 +166,78 @@ def test_a_quest_handed_in_is_celebrated():
     for _ in range(3):
         e.visit_givers()
     assert [s["cheer"] for s in seen if "cheer" in s] == [{"giver": "black", "title": "Old"}]
+
+
+def test_feels_around_for_a_prompt_that_the_route_missed():
+    from honeyloop.game import Game
+    g, at = Game.__new__(Game), {"w": 0, "a": 0, "d": 0}
+    held = []
+    g.down, g.up, g.wait = held.append, held.remove, lambda s: None
+
+    def travel(tiles):
+        for k in held:
+            at[k] += tiles
+    g.travel = travel
+    g.has_prompt = lambda: at["d"] - at["a"] == 2
+    assert g.seek() and g.sought.endswith("2 right") and not held
+    g.has_prompt = lambda: False
+    assert not g.seek() and not held
+
+
+def test_a_sunflower_line_read_with_a_stray_letter():
+    from honeyloop.questlog import objective
+    o = objective("Collect57,000.000Pollenf fromthe SunflowerField. 25,100,000/57,000,000")
+    assert (o.action, o.target, o.need) == ("collect", "sunflower", 57_000_000)
+
+
+def test_walks_right_until_the_ramp_stops_us(monkeypatch):
+    """The picture moves until 41.5 tiles; a neighbour's bees stop it for a moment at 20."""
+    from types import SimpleNamespace
+    from honeyloop import game
+    clock = [0.0]
+    monkeypatch.setattr(game.time, "perf_counter", lambda: clock[0])
+    g = game.Game.__new__(game.Game)
+    g.paused = SimpleNamespace(is_set=lambda: False)
+    g.ctl = SimpleNamespace(repeat=lambda: None)
+    g.pace, g.tap = lambda: 28.0, lambda k: None
+
+    def frame():
+        clock[0] += 0.07
+        at = min(41.5, clock[0] * 7)
+        shade = 100 if at == 41.5 or 20 <= at < 21 else 100 + 40 * (int(clock[0] / 0.07) % 2)
+        return np.full((1009, 1920, 3), shade, np.uint8)
+    g.frame = frame
+    assert abs(g.to_ramp() - 41.5) < 1.5
+
+
+def test_opens_the_glider_in_an_instant():
+    import time
+    from types import SimpleNamespace
+    from honeyloop import travel
+    from honeyloop.game import Game
+    g, log = Game.__new__(Game), []
+    g.ctl = SimpleNamespace(held={"w"})
+    g.check = lambda: None
+
+    def hold(keys):
+        g.ctl.held = set(keys)
+        log.append((time.perf_counter(), "space" in keys))
+    g.ctl.hold = hold
+    travel.follow([["tap", "space", 2]], None, g)
+    assert [down for _, down in log] == [True, False, True, False] and g.ctl.held == {"w"}
+    assert log[2][0] - log[0][0] < 0.05
+
+
+def test_harvests_its_own_planter_when_it_comes_by():
+    g = FakeGame(lambda g: [])
+    e, pressed = engine(g, bees=41), []
+    e.cfg["planters"].update(on=True, slots=[{"slot": 4, "kind": "Plastic", "fields": ["Clover"]}])
+    g.press_e = lambda seek=True: pressed.append(1) or True
+    g.answer = lambda w: None
+    e.pass_planter("candy", "pinetree")  # not one of ours in the list
+    assert not pressed
+    e.pass_planter("plastic", "pinetree")
+    assert pressed and not e.board.planted and e.done == {"Harvest planter": 1}
+    g.answer = lambda w: "still growing"
+    e.pass_planter("plastic", "pinetree")
+    assert e.board.planted["4"]["field"] == "pinetree"

@@ -38,6 +38,8 @@ def tensor(pictures):
 
 
 class Sorter:
+    BATCH = 16
+
     def __init__(self, weights, sure=.7):
         import torch
         self.device, self.sure = "cuda" if torch.cuda.is_available() else "cpu", sure
@@ -45,14 +47,25 @@ class Sorter:
         self.net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in torch.load(
             weights, map_location="cpu", weights_only=True).items()})
         self.net.eval().to(self.device)
+        self.scores([np.zeros((SIZE, SIZE, 3), np.uint8)])  # get the slow first time over with
+
+    def scores(self, coins):
+        """Always in batches of the same size: the graphics card needs 4 seconds to prepare for
+        each new size, and that long we would walk on blindly."""
+        import torch
+        out = []
+        with torch.inference_mode():
+            for i in range(0, len(coins), self.BATCH):
+                part = coins[i:i + self.BATCH]
+                full = part + [np.zeros_like(part[0])] * (self.BATCH - len(part))
+                out.append(self.net(tensor(full).to(self.device)).softmax(1).cpu()[:len(part)])
+        return torch.cat(out)
 
     def __call__(self, image, boxes):
         """The group of every box, or "token" when it isn't sure."""
         if not len(boxes):
             return []
-        import torch
-        with torch.inference_mode():
-            p = self.net(tensor([cut(image, b) for b in boxes]).to(self.device)).softmax(1).cpu()
+        p = self.scores([cut(image, b) for b in boxes])
         best, which = p.max(1)
         # A wrong "rare" means a long walk for nothing, and a wrong "nothing" a lost drop.
         need = [min(.99, self.sure + {"rare": .1, "nothing": .2}.get(g, 0)) for g in GROUPS]

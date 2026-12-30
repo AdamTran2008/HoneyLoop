@@ -52,24 +52,33 @@ class GiverPolicy:
     """Decides when a trip to a quest giver is justified."""
     CONFIRM = 2        # clear readings in a row before we believe MISSING or COMPLETE
     COOLDOWN = 600.0   # seconds to leave a giver alone after a trip that changed nothing
+    NOTHING = 3600.0   # the same when we did talk, so there was no quest to get
 
     def __init__(self):
         self.streak = {}
         self.blocked = {}
         self.visited = {}
+        self.talked = set()  # givers who answered on the last trip
 
-    def should_visit(self, quest, now):
+    def saw(self, quest, now):
+        """Call once for every reading of the quest log."""
         g, sig = quest.giver, (quest.state, quest.title)
         before = self.visited.pop(g, None)
         if before == sig:
-            self.blocked[g] = now + self.COOLDOWN
+            self.blocked[g] = now + (self.NOTHING if g in self.talked else self.COOLDOWN)
         last, n = self.streak.get(g, (None, 0))
         self.streak[g] = (sig, n + 1 if last == sig else 1)
-        if quest.state not in (State.MISSING, State.COMPLETE):
-            return False
-        return self.streak[g][1] >= self.CONFIRM and now >= self.blocked.get(g, 0)
 
-    def went(self, quest):
+    def wants(self, quest, now):
+        """Worth a trip, if this reading is right."""
+        return quest.state in (State.MISSING, State.COMPLETE) and now >= self.blocked.get(quest.giver, 0)
+
+    def should_visit(self, quest, now):
+        sig, n = self.streak.get(quest.giver, (None, 0))
+        return self.wants(quest, now) and sig == (quest.state, quest.title) and n >= self.CONFIRM
+
+    def went(self, quest, talked=False):
+        (self.talked.add if talked else self.talked.discard)(quest.giver)
         self.visited[quest.giver] = (quest.state, quest.title)
         self.streak.pop(quest.giver, None)
 

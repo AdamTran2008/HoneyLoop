@@ -24,6 +24,9 @@ reads its memory. Automating a game can still carry account risk; use it at your
   Token Link, boost, ability or common. When it isn't sure, the coin counts as an ordinary one.
 - **Finishes a field first.** It stays until every objective that field serves is done.
 - **Doesn't throw away pollen.** It walks home, and respawns only when lost or empty.
+- **Looks at the ground.** On arrival it learns the field's colours. It ignores tokens beside the field,
+  corrects its position from the picture and walks back when it is pushed out.
+- **Starts every trip at the same spot.** The side of the ramp stops it, so boosts can't shift the route.
 - **Measures distance while walking.** It reads haste, Bear Morph and other speed boosts from the screen,
   so they don't make it overshoot.
 - **Picks a hive for you.** At the start it claims a free hive, or uses the one you have.
@@ -134,27 +137,32 @@ it hasn't been seen working in the real game yet.
 
 | Feature | Status |
 |---|---|
-| Token detection, staying in the field | live |
+| Token detection | live |
+| Staying in the field by looking at the ground | live for a minute at Pine Tree; checked on recordings of 5 other fields |
 | Claiming a hive and correcting a wrong hive number | live |
 | Reading move speed, bees and other stats | live |
 | Reading quests, also half-finished ones | live |
 | Walking without the red cannon | live: Sunflower, Dandelion, Mushroom, Clover, Blue Flower, Strawberry, Bamboo, Spider, Pumpkin; other fields built |
 | Black, Mother, Science and Panda Bear | live |
-| Brown Bear, Polar Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
-| Bug runs: Ladybugs, Rhino Beetles, Spider, Werewolf | live |
+| Polar Bear | live |
+| Brown Bear, Bucko Bee, Riley Bee | quests read live; visiting them built |
+| Bug runs: Ladybugs, Rhino Beetles, Spider, Werewolf, Mantises at Pine Tree | live |
 | Other bugs | built |
 | Mondo Chick | live: goes there, fights, notices a knock-out; a kill not seen yet |
 | Vicious Bee, Commando Chick, Tunnel Bear | built |
 | Wealth Clock | live |
-| Other dispensers, boosters, Memory Match | built |
+| Ant Pass dispenser, Red and Blue Field Booster | live |
+| Other dispensers, Memory Match | built |
 | Interrupting gathering for a job | live (Mondo Chick) |
-| Turning to find a free hive, and joining another server when all are taken | built |
-| Red cannon routes, chosen from your discovered bee types | built |
-| Boosters only for quests, then farming the boosted field | built |
-| Looking for a planter that is already placed | built |
-| Going for rare drops and Token Links first | built; sorting checked on real pictures |
+| Turning to find a free hive | live |
+| Joining another server when all hives are taken | built |
+| Red cannon routes, chosen from your discovered bee types | live: Pine Tree, Pineapple, Pumpkin, Clover, Polar Bear, Blue Booster; others built |
+| Boosters only for quests, then farming the boosted field | live |
+| Looking for a planter that is already placed | live |
+| Harvesting your own planter when farming brings you past it | built |
+| Going for rare drops and Token Links first | live; how often it is right in the game isn't measured |
 | Drawn pages for everything but Settings (needs Edge's engine, part of Windows 11) | checked in the real window; plain pages otherwise |
-| Planters | placing live; harvesting built |
+| Planters | placing and harvesting live |
 | Sprinklers | live; other hotbar items built |
 | Discord messages and control | built; checked against Discord's servers, not in a real channel |
 | Reconnecting after a crash, and starting with the game closed | live |

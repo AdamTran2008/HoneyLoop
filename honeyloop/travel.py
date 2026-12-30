@@ -4,6 +4,7 @@ Routes come from Natro Macro (GPL-3.0). Distances are in tiles of 4 studs, so wa
 depends on your move speed. No route may use the red cannon unless the account has it.
 """
 import json
+import time
 from dataclasses import dataclass, replace
 
 from .config import ROOT
@@ -69,7 +70,7 @@ def _flatten(ops, account):
             yield from _flatten(op[1].get(str(account.hive_slot), op[1]["default"]), account)
         elif op[0] == "ramp":  # from the hive pad to the ramp, further for higher slots
             yield ["walk", 5, ["w"]]
-            yield ["walk", 9.2 * account.hive_slot - 4, ["d"]]
+            yield ["ramp", 9.2 * account.hive_slot - 4]  # its side is a wall
         else:
             yield op
 
@@ -99,7 +100,7 @@ def seconds(tiles, account):
 
 def duration(steps, account):
     """About how long a route takes."""
-    return sum(seconds(s[1], account) if s[0] in ("walk", "travel") else s[1] if s[0] == "sleep"
+    return sum(seconds(s[1], account) if s[0] in ("walk", "travel", "ramp") else s[1] if s[0] == "sleep"
                else 5 if s[0] == "cannon" else 0.05 for s in steps)
 
 
@@ -119,7 +120,7 @@ def best(kind, place, account, avoid=()):
 
 def follow(steps, account, io):
     """io needs: down(key), up(key), tap(key), wait(seconds), find_cannon() -> bool."""
-    held = set()
+    held, late = set(), 0  # late: seconds that pressing keys took; a cannon flight can't spare them
 
     def cover(tiles):
         # The real game measures distance (haste changes your speed); tests just wait.
@@ -129,6 +130,7 @@ def follow(steps, account, io):
             io.wait(seconds(tiles, account))
     try:
         for op, *args in steps:
+            began = time.perf_counter()
             if op == "walk":
                 for k in args[1]:
                     io.down(k)
@@ -137,16 +139,27 @@ def follow(steps, account, io):
                 for k in args[1]:
                     io.up(k)
                     held.discard(k)
+            elif op == "ramp":
+                io.down("d")
+                held.add("d")
+                if hasattr(io, "to_ramp"):
+                    io.to_ramp()
+                else:
+                    cover(args[0])
+                io.up("d")
+                held.discard("d")
             elif op == "travel":
                 cover(args[0])
             elif op == "sleep":
-                io.wait(args[0])
+                io.wait(max(0, args[0] - late))
             elif op == "down":
                 io.down(args[0])
                 held.add(args[0])
             elif op == "up":
                 io.up(args[0])
                 held.discard(args[0])
+            elif op == "tap" and args[0] == "space" and hasattr(io, "jump"):
+                io.jump(args[1])
             elif op == "tap":
                 for _ in range(args[1]):
                     io.tap(args[0])
@@ -155,6 +168,7 @@ def follow(steps, account, io):
                     raise RouteError("never saw the red cannon prompt")
             else:
                 raise RouteError(f"unknown step {op}")
+            late = late + time.perf_counter() - began if op in ("down", "up", "tap") else 0
     finally:
         for k in held:
             io.up(k)

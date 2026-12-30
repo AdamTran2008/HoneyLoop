@@ -1,3 +1,5 @@
+import numpy as np
+
 from .policy import Detection
 
 
@@ -16,6 +18,7 @@ class Detector:
         self.model, self.sorter = YOLO(str(weights)), sorter
         self.args = dict(conf=confidence, imgsz=imgsz, verbose=False,
                          device=0 if torch.cuda.is_available() else "cpu")
+        self(np.zeros((1009, 1920, 3), np.uint8))  # the first picture takes seconds
 
     def __call__(self, frame):
         r = self.model.predict(frame, **self.args)[0]

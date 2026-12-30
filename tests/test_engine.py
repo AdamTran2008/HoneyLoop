@@ -25,22 +25,28 @@ def want(t, done=False):
 # --- quests --------------------------------------------------------------------------
 def test_unreadable_never_sends_us_to_the_giver():
     p = GiverPolicy()
-    assert not any(p.should_visit(quest(State.UNREADABLE), t) for t in range(50))
+    q = quest(State.UNREADABLE)
+    assert not any((p.saw(q, t), p.should_visit(q, t))[1] for t in range(50))
 
 
 def test_quest_started_by_hand_is_farmed_not_restarted():
     q = quest(State.ACTIVE, want("Sunflower", True), want("Dandelion"))
-    assert not any(GiverPolicy().should_visit(q, t) for t in range(5))
+    p = GiverPolicy()
+    assert not any((p.saw(q, t), p.should_visit(q, t))[1] for t in range(5))
     assert next_field([q], acct()) == "dandelion"
 
 
 def test_needs_two_readings_then_backs_off():
     p, q = GiverPolicy(), quest(State.MISSING)
-    assert not p.should_visit(q, 0)
-    assert p.should_visit(q, 1)
+    seen = lambda t: (p.saw(q, t), p.should_visit(q, t))[1]
+    assert not seen(0)
+    assert seen(1)
     p.went(q)
-    assert not any(p.should_visit(q, t) for t in range(2, 600, 20))
-    assert p.should_visit(q, 700)
+    assert not any(seen(t) or p.wants(q, t) for t in range(2, 600, 20))
+    assert seen(700)
+    p.went(q, talked=True)  # the bear answered but had nothing for us
+    assert not any(seen(t) for t in range(701, 4300, 60))
+    assert seen(4400)
 
 
 def test_stays_until_field_is_finished():
@@ -130,6 +136,8 @@ class FakeGame(Keys):
         return np.zeros((100, 100, 3), np.uint8)
 
     def haste(self): return 0
+    def planter_here(self): return None
+    def let_go_after(self, seconds): pass
     def pace(self): return 28.0
     def pollen_changed(self):
         changed, self.seen = self.bag != getattr(self, "seen", None), self.bag

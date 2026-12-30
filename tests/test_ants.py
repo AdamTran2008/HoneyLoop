@@ -112,7 +112,7 @@ def test_mantises_are_not_ants():
 def test_waits_for_the_dispenser_message_before_entering():
     class Game:
         said, held = [3000, 2999, True], []
-        def press_e(self): return self.said.pop(0)
+        def press_e(self, seek=True): return self.said.pop(0)
         def wait(self, s): pass
         def hold(self, keys): self.held.append(keys)
         def travel(self, tiles): pass
@@ -130,7 +130,7 @@ def ant_engine(monkeypatch, gains, tickets=0, passes=1, allowed=True):
     have = [passes, 0]  # passes, pollen
     quest = lambda: Quest("black", State.ACTIVE, "T", (
         Objective("kill", "ants", have[1] >= 1000, have[1], 1000, "pollen"),))
-    me.game = SimpleNamespace(press_e=lambda: 3000, frame=lambda: None,
+    me.game = SimpleNamespace(press_e=lambda seek=True: 3000, frame=lambda: None,
                               at_hive=lambda: True, face_hives=lambda: True,
                               banner=lambda i: "Spend 1 Ant Pass" if have[0] else "You need 1 Ant Pass")
     me.cfg = {"priority": {}, "quests": {"ants": allowed, "tickets": tickets}}

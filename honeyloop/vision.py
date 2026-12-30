@@ -359,7 +359,21 @@ def board(image, tiles):
     return [(left + 80 * c, h // 2 - 120 + 80 * r) for c in range(cols) for r in range(4)]
 
 
-def slot_from_tiles(tiles, first=1.0, each=9.2):
-    """Hive slot from how far we walked right until the red cannon's prompt showed."""
+def slot_from_tiles(tiles, first=-4.5, each=9.2):
+    """Hive slot from how far we walked right until the side of the ramp stopped us."""
     slot = round((tiles - first) / each)
     return slot if 1 <= slot <= 6 and abs(tiles - first - slot * each) < 0.35 * each else None
+
+
+def small(image):
+    """The middle of the picture, small and grey, to see whether we are moving."""
+    h = image.shape[0]
+    return cv2.cvtColor(cv2.resize(image[int(h * .12):int(h * .85)], (480, 180)), cv2.COLOR_BGR2GRAY)
+
+
+def stands_still(before, now):
+    """Walking changed these small pictures by 9 to 31 a pixel, a wall in front of us by 4 at
+    most, with bees flying about."""
+    return float(np.abs(now.astype(np.float32) - before).mean()) < 6
+
+

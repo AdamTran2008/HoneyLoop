@@ -84,7 +84,7 @@ def objective(text):
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
     count = (number(progress[1]), number(progress[2])) if progress else (0, 0)
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
-    m = re.search(r"pollen(?:fromthe(\w+))?$", body)
+    m = re.search(r"pollen(?:\w?fromthe(\w+))?$", body)
     field_of_ants = m and m[1] and re.match("a[nm]?[tl]?f[il1]*e[il1]*d$", m[1])
     if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or field_of_ants:
         return Objective("kill", "ants", finished, *count,  # both are done in the Ant Challenge

@@ -195,6 +195,8 @@ class Board:
             if grown:
                 if self.now() >= grown["ready"]:
                     out.append(Task(HARVEST, (("gtp", grown["field"]),), s))
+            elif interrupting:  # placing one can wait for the next trip home
+                continue
             elif fields and self.now() >= self.done.get(f"plant:{s['slot']}", 0):
                 used = {g["field"] for g in self.planted.values()}
                 free = [f for f in fields if f not in used]
