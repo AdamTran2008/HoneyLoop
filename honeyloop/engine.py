@@ -9,7 +9,7 @@ from dataclasses import replace
 from . import ants, hive, travel
 from .ground import Ground
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
-from .policy import Gatherer
+from .policy import Gatherer, keys_for
 from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short
 from .questlog import Referee
 from .server import Lost, others
@@ -519,6 +519,29 @@ class Engine:
             self.astray = g.pos
             game.release()
 
+    def centre(self):
+        """The walk home is measured from the middle of the field, so go there first."""
+        g, game = self.gatherer, self.game
+        bag = game.backpack()
+        if bag is not None and bag < 1:
+            return  # then we don't walk
+        start = last = self.clock()
+        held = ()
+        try:
+            while last - start < 6:
+                g.look(game.frame())
+                now = self.clock()
+                if held:
+                    g.moved(held, now - last, game.pace())
+                last = now
+                x, y = g.pos
+                if x * x + y * y < 16:
+                    return
+                held = keys_for(-x, -y)
+                game.hold(held)
+        finally:
+            game.hold(())
+
     def to_middle(self):
         """Back to where the fight in this field began."""
         x, y = self.astray
@@ -697,6 +720,7 @@ class Engine:
             game.sprinkle(sprinkler["kind"], sprinkler["slot"])
             self.sprinkled = field
         g.ground = Ground(game.frame())  # we stand in the middle now
+        self.gatherer = g
         start = last = looked = seen = self.clock()
         passed = start  # when we last came by a planter
         referee, asked = Referee(field), start + 6  # by then the messages of the last place are gone
@@ -954,6 +978,7 @@ class Engine:
         if ended == "drifted":  # the walk home starts in the field, so it can't work from here
             self.respawn("no pollen for a while, so we must have left the field")
             return field
+        self.centre()
         self.go_home(field)
         self.convert()
         self.count_honey(field, before, self.clock() - began)

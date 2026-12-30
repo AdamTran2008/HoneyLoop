@@ -459,8 +459,9 @@ def test_strayed_into_another_field_walks_home_from_there():
     assert ("wf", "pumpkin") in went and not g.lost_pollen
 
 
-def test_a_glide_that_missed_is_walked_next_time():
+def test_a_glide_that_missed_is_walked_next_time(monkeypatch):
     from honeyloop import travel
+    monkeypatch.setattr(travel, "SHAKY", set())
     e = engine(FakeGame(lambda g: []), bees=41)
     e.account = travel.Account(hive_slot=5, bees=41, move_speed=28, red_cannon=True)
     results = iter(["no prompt", "used"])
@@ -484,3 +485,18 @@ def test_gives_up_when_it_cannot_climb_back():
     g.pollen_changed = lambda: next(ticks) % 24 == 0 if g.time > 40 else True
     began = g.time
     assert e.farm("pepper", 60) == "drifted" and g.time - began < 200
+
+
+def test_walks_to_the_middle_before_walking_home():
+    from honeyloop.policy import Gatherer
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.gatherer = Gatherer(e.cfg["gather"], {})
+    e.gatherer.pos = (30.0, -20.0)
+    held, g.bag = [], 50
+    g.hold = held.append
+    g.frame = lambda: setattr(g, "time", g.time + 0.1)
+    e.centre()
+    assert held[0] == ("s", "a") or set(held[0]) == {"a", "s"}
+    x, y = e.gatherer.pos
+    assert x * x + y * y < 16 and held[-1] == ()

@@ -108,7 +108,9 @@ def duration(steps, account):
                else 5 if s[0] == "cannon" else 0.05 for s in steps)
 
 
-SHAKY = {("gtb", "red")}  # the short cut over the ramp ended below it in 4 of 5 tries
+# The short cut over the ramp ended below the Red Booster in 4 of 5 tries, and the glide to the
+# Strawberry Dispenser missed 4 of 4.
+SHAKY = {("gtb", "red"), ("gtc", "strawberrydis")}
 
 
 def best(kind, place, account, avoid=()):

@@ -138,7 +138,7 @@ it hasn't been seen working in the real game yet.
 | Feature | Status |
 |---|---|
 | Token detection | live |
-| Staying in the field by looking at the ground | live for most of an hour in Pepper, Pine Tree and Pineapple; drifted into Pumpkin and Cactus from Pine Tree; a stricter colour limit and reading the game's own messages are built |
+| Staying in the field by looking at the ground | live for most of an hour in Pepper, Pine Tree and Pineapple; drifted into Pumpkin and Cactus from Pine Tree; since a stricter colour limit and a fence at the edge, 15 minutes in Pepper and Pine Tree without leaving; reading the game's own messages is built |
 | Claiming a hive and correcting a wrong hive number | live |
 | Reading move speed, bees and other stats | live |
 | Reading quests, also half-finished ones | live |
@@ -155,7 +155,7 @@ it hasn't been seen working in the real game yet.
 | Vicious Bee, Commando Chick, Tunnel Bear | built |
 | Wealth Clock | live |
 | Ant Pass dispenser, Red and Blue Field Booster | live |
-| Blueberry Dispenser | live |
+| Blueberry and Strawberry Dispenser | live |
 | Other dispensers, Memory Match | built |
 | Interrupting gathering for a job | live (Mondo Chick) |
 | Turning to find a free hive | live |
