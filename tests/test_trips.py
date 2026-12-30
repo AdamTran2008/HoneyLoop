@@ -624,3 +624,23 @@ def test_walking_past_the_red_cannon_is_put_right_by_stepping_back(monkeypatch):
         return 55 < at[0] < 65 and "d" not in held
     g.prompt = prompt
     assert g.find_cannon() and 55 < at[0] < 65 and not held
+
+
+def test_an_open_conversation_is_ended_before_anything_else(monkeypatch):
+    import numpy as np
+    from honeyloop import game
+    g, left, done = game.Game.__new__(game.Game), [3], []
+    g.frame = lambda: np.zeros((900, 1600, 3), np.uint8)
+    monkeypatch.setattr(game.vision, "find", lambda *a: (5, 5) if left[0] else None)
+    g.mouse = lambda *a, **k: left.__setitem__(0, left[0] - 1)
+    g.wait, g.release, g.menu = lambda s: None, lambda: None, lambda *a: None
+    g.tap = lambda key: done.append((key, left[0]))
+    g.face_hives = g.at_hive = lambda: True
+    assert g.respawn() and done == [("esc", 0), ("r", 0), ("enter", 0)]
+
+
+def test_any_pollen_never_decides_the_field_while_another_goal_names_one():
+    from honeyloop.quests import field_work, next_field
+    quests = [quest(State.ACTIVE, want("any"), want("stump"))]
+    assert dict(field_work(quests, acct(41))) == {"stump": 1}
+    assert next_field(quests, acct(41), current="blueflower") == "stump"

@@ -179,6 +179,7 @@ class FakeGame(Keys):
     def leave_trade(self): return False
     def has_prompt(self): return True
     def locked(self): return False
+    def end_talk(self): return True
     event_quests = ()
     def other_prompt(self): return None
 

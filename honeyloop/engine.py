@@ -285,6 +285,7 @@ class Engine:
     def start_at_hive(self):
         """Claims a hive if we have none. Never respawns before trying that.
         Returns True if the hive number is certain, because we just claimed it."""
+        self.game.end_talk()  # you may have pressed Start while talking to someone
         if self.game.at_hive():
             return False
         self.status("Choosing a hive", "")

@@ -813,6 +813,7 @@ class Game:
     def respawn(self):
         """Loses unconverted pollen. The engine only calls this when it is lost."""
         self.release()
+        self.end_talk()
         self.menu("quest", False)
         for key in ("esc", "r", "enter"):
             self.tap(key)
@@ -846,6 +847,10 @@ class Game:
             return False
         self.tap("e")
         self.wait(2)
+        return self.end_talk()
+
+    def end_talk(self):
+        """Click through an open conversation. We can't walk or respawn while one is open."""
         for _ in range(200):
             image = self.frame()
             h, w = image.shape[:2]

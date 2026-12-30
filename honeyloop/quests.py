@@ -97,7 +97,7 @@ def reason(quests, place):
     """In plain words, who needs this field: "Brown Bear needs 31.9M more pollen here." """
     for q in quests:
         if q.state is State.ACTIVE:
-            for o in q.objectives:
+            for o in sorted(q.objectives, key=lambda o: o.target == "any"):  # name the field first
                 if o.action in FARMED and not o.done and _serves(o.target, place):
                     kind = f"{o.target} " if o.target in COLOR_FIELDS else ""
                     left = f"{short(o.need - o.have)} more " if o.need > o.have else ""
@@ -140,15 +140,12 @@ def field_work(quests, account, blocked=()):
     todo = [o for q in quests if q.state is State.ACTIVE
             for o in q.objectives if o.action in FARMED and not o.done]
     places = [f for f in FIELD_BEES if reachable(f, account) and f not in blocked]
-    named = {key_of(o.target) for o in todo}
     work = Counter()
+    # "Any pollen" comes in wherever we are, so it mustn't make every field look like a quest field.
     for o in todo:
         for f in places:
-            if _serves(o.target, f):
+            if key_of(o.target) != "any" and _serves(o.target, f):
                 work[f] += 1
-    # "Any pollen" alone must not make every field look like a quest field.
-    if named and named <= {"any"}:
-        return Counter()
     return work
 
 
