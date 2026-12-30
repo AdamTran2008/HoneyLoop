@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
                                QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from . import config, discord, hive, keys, remote, server, stats
+from . import config, discord, hive, keys, remote, server, stats, window
 from .jobs import HOUR, JOBS, PLANTERS, Board
 from .quests import GIVERS, State, reason
 from .travel import CANNON_TYPES, FIELD_BEES, key_of, title
+from .shortcut import ICON
 from .ui import choices, world
 from .ui.art import BLUE, RARITY, RED, WHITE, Badge, Comb, Face, Patch
 from .ui.creatures import Creature, picture
@@ -1159,12 +1160,7 @@ class Window(QMainWindow):
 
 
 def logo():
-    w = Hexagon(HONEY, "", 64)
-    pix = QPixmap(64, 64)
-    pix.fill(Qt.transparent)
-    w.setAttribute(Qt.WA_TranslucentBackground)
-    w.render(pix)
-    return QIcon(pix)
+    return QIcon(str(ICON))
 
 
 def make_app():
@@ -1187,6 +1183,9 @@ def make_app():
 
 
 def main():
+    if window.already_open("HoneyLoop"):  # two of them would both answer to F1
+        return
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HoneyLoop")  # else the taskbar shows Python's icon
     app = make_app()
     w = Window()
     (config.ROOT / "logs").mkdir(exist_ok=True)

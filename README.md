@@ -42,10 +42,11 @@ reads its memory. Automating a game can still carry account risk; use it at your
     .venv\Scripts\activate
     pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
     pip install -r requirements.txt
+    python -m honeyloop.shortcut
 
-Then open `HoneyLoop.bat`, join the game and press F1. F2 pauses, F3 stops. Choose fields, quest
-givers, jobs and planters in the tabs. Anything that costs items or honey is off until you
-switch it on.
+The last line puts a HoneyLoop icon on your desktop and in the Start menu. Open it, join the game
+and press F1. F2 pauses, F3 stops. Choose fields, quest givers, jobs and planters in the tabs.
+Anything that costs items or honey is off until you switch it on.
 
 ### Discord messages (optional)
 

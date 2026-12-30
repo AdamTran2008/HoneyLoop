@@ -36,6 +36,30 @@ def _exe(hwnd):
     return buf.value.rsplit("\\", 1)[-1].lower() if ok else ""
 
 
+_mutex = None
+
+
+def already_open(title):
+    """True if this app is open already; its window then comes to the front."""
+    global _mutex
+    _mutex = kernel32.CreateMutexW(None, False, f"Local\\{title}")
+    if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
+        return False
+
+    @ENUM
+    def visit(hwnd, _):
+        text = ctypes.create_unicode_buffer(100)
+        user32.GetWindowTextW(w.HWND(hwnd), text, 100)
+        if text.value == title and user32.IsWindowVisible(hwnd) and _exe(hwnd).startswith("python"):
+            if user32.IsIconic(w.HWND(hwnd)):
+                user32.ShowWindow(w.HWND(hwnd), 9)  # SW_RESTORE
+            user32.SetForegroundWindow(w.HWND(hwnd))
+            return False
+        return True
+    user32.EnumWindows(visit, 0)
+    return True
+
+
 def find():
     found = []
 
