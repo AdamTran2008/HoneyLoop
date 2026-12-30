@@ -37,7 +37,7 @@ def split(raw):
 
 
 def train(raw, classes, out, epochs, imgsz=640, batch=4, runs=ROOT / "runs", drawn=None,
-          start="yolo11n.pt"):
+          start="yolo11n.pt", workers=2):
     import torch
     from ultralytics import YOLO, settings
     settings.update({"sync": False})  # no usage analytics
@@ -61,7 +61,7 @@ def train(raw, classes, out, epochs, imgsz=640, batch=4, runs=ROOT / "runs", dra
     print(f"{len(tr)} training ({len(extra)} drawn) / {len(va)} validation images")
     model = YOLO(str(start))  # yolo11n is pretrained on COCO = transfer learning
     # Token colour and icon carry the meaning, so barely shift hue and keep the shapes round.
-    model.train(data=str(data), epochs=epochs, imgsz=imgsz, batch=batch, workers=2,
+    model.train(data=str(data), epochs=epochs, imgsz=imgsz, batch=batch, workers=workers,
                 device=0 if torch.cuda.is_available() else "cpu", project=str(runs.resolve()),
                 name="tokens", hsv_h=0.005, fliplr=0.5, patience=25,
                 plots=False, verbose=False)

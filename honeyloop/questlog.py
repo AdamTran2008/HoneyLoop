@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .jobs import MOBS
-from .quests import Objective, Quest, State
+from .quests import GIVERS, Objective, Quest, State
 from .travel import FIELD_BEES
 
 WIDTH = 310  # the text column of the quest menu, in pixels
@@ -139,7 +139,7 @@ def objective(text):
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
     count = (number(progress[1]), number(progress[2])) if progress else (0, 0)
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
-    m = re.search(r"pollen(?:\w?fromthe(\w+))?$", body)
+    m = re.search(r"pollen(?:\w?from\w{0,2}?the(\w+))?$", body)  # "fromt the" happens
     field_of_ants = m and m[1] and re.match("a[nm]?[tl]?f[il1]*e[il1]*d$", m[1])
     if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or field_of_ants:
         return Objective("kill", "ants", finished, *count,  # both are done in the Ant Challenge
@@ -179,6 +179,13 @@ def giver_of(title):
             return giver
     m = re.match(r"\s*(\w+)\s*(?:bear|bee)\s*:", title, re.I)
     return re.sub(r"(bear|bee)$", "", m[1].lower()) if m else "other"
+
+
+def event_giver(title):
+    """Event quests are called "Polar Bear's Beesmas Feast". A giver can have one of these beside
+    the normal quest."""
+    m = re.match(r"\W*(\w+?)\s*(?:bear|bee)\W?s\W*\w", title, re.I)
+    return m[1].lower() if m and m[1].lower() in GIVERS else None
 
 
 def unread(text):
@@ -232,6 +239,14 @@ class Log:
         """Every giver's quest was read to its end (another title followed it), so stop early."""
         past = {giver_of(t) for t, objs in self.quests.items() if objs and t != self.title}
         return bool(givers) and set(givers) <= past
+
+    def events(self):
+        """The event quests, if the whole log was read; [] otherwise, for we may have half of one."""
+        if not self.ended:
+            return []
+        return [Quest(giver, State.COMPLETE if all(o.done for o in objs.values()) else State.ACTIVE, title,
+                      tuple(objs.values()))
+                for title, objs in self.quests.items() if objs and (giver := event_giver(title))]
 
     def result(self, givers):
         out = []

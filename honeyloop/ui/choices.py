@@ -60,7 +60,7 @@ ALLOWED = {
     ("hive", "jelly"): number(1, 50), ("hive", "every_minutes"): number(10, 600),
     ("hive", "share"): number(.1, 1, whole=False), ("hive", "bees"): bees,
     ("hive", "min_rarity"): one_of("rare", "epic", "legendary"),
-    ("quests", "kill"): switch, ("quests", "jobs"): switch,
+    ("quests", "kill"): switch, ("quests", "jobs"): switch, ("quests", "event"): switch,
     ("quests", "goo"): number(0, 7), ("quests", "gumdrops"): number(0, 5000), ("quests", "ants"): switch,
     ("quests", "tickets"): number(0, 1000), ("quests", "check_minutes"): number(1, 60)}
 

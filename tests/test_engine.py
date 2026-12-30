@@ -178,6 +178,8 @@ class FakeGame(Keys):
     def press_e(self, *words, seek=True): return True
     def leave_trade(self): return False
     def has_prompt(self): return True
+    def locked(self): return False
+    event_quests = ()
     def other_prompt(self): return None
 
     def talk(self, name=None):
@@ -198,6 +200,7 @@ def engine(game, **account):
         if state == "Gathering":
             game.field = detail
             game.visits.append(detail)
+    cfg["quests"]["event"] = False  # has its own tests
     cfg["auto"].update(bees=False, move_speed=False)  # the stats have their own tests
     return Engine(game, cfg, clock=lambda: game.time, log=lambda *_: None, status=status,
                   board=Board(cfg, file=None, now=lambda: game.time))

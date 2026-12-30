@@ -216,7 +216,7 @@ class Window(QMainWindow):
             "wish": self.wish, "still": not self.animated, "line": [g for g in self.cfg["quests"]["givers"] if g in GIVERS],
             "givers": {k: {"name": n, "note": note} for k, (n, _, note) in GIVERS.items()},
             "options": {k: self.cfg["quests"][k] for k in (
-                "kill", "jobs", "goo", "gumdrops", "ants", "tickets", "check_minutes")},
+                "kill", "jobs", "event", "goo", "gumdrops", "ants", "tickets", "check_minutes")},
             "fields": {k: {"locked": bees < BEES_NEEDED[k], "why": self.field_note(k, quests)} for k in NAMES},
             "news": [(t[:5], t[10:], tone(t[10:])) for t in self.lines[-60:]]})
 
@@ -508,6 +508,9 @@ class Window(QMainWindow):
             setting("Use machines for quests", "Boosters, clocks and dispensers, when a quest asks to "
                     "use them, even if they are off under Jobs.",
                     Toggle(q["jobs"], lambda on: self.set("quests", "jobs", on), "Use machines for quests")),
+            setting("Event quests", "Asks everyone in your line once a day for an extra quest, and hands "
+                    "them in. During Beesmas these unlock machines.",
+                    Toggle(q["event"], lambda on: self.set("quests", "event", on), "Event quests")),
             setting("Gumdrops are in slot", "For goo quests it drops them while farming. 0 leaves goo to you.",
                     Stepper(q["goo"], 0, 7, name="Gumdrops are in slot",
                             changed=lambda v: self.set("quests", "goo", int(v)))),

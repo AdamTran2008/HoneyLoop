@@ -24,6 +24,7 @@ class Game:
         self.offset = self.tried = None
         self._news, self._news_text, self._news_at = None, "", 0.0
         self._field_read, self._field_at = None, 0.0
+        self.event_quests = []  # as last read
         self._looked = self._seen_ui = time.perf_counter()
 
     def focus(self):
@@ -281,6 +282,7 @@ class Game:
                 if log.found_all(givers):
                     break
             self.menu("quest", False)
+        self.event_quests = log.events()
         return log.result(givers)
 
     def read_stats(self, everything=False):
@@ -525,6 +527,12 @@ class Game:
             return False
         text = re.sub(r"[^a-z]", "", self.prompt_text())
         return not re.search("trad|robux", text) and any(w in text for w in words)
+
+    def locked(self):
+        """Do we stand before an event machine that isn't unlocked? It says so at the top."""
+        text = re.sub(r"[^a-z]", "", self.banner(self.frame()).lower())
+        return any(w in text for w in ("sobarren", "emptyplate", "farfromcomplete", "integralparts",
+                                       "troublelighting", "rusty", "missingsomething"))
 
     def other_prompt(self):
         """What a prompt that we didn't press says, or None. It may hold another player's name."""

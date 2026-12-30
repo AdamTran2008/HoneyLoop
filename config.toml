@@ -23,6 +23,7 @@ givers = ["black", "brown"]   # in order of priority; see quests.GIVERS for all 
 check_minutes = 4
 kill = true            # go and fight the bugs that a quest asks for
 jobs = true            # use boosters, clocks and dispensers as often as a quest asks for
+event = true           # ask every giver once a day for an event quest, and hand those in
 goo = 0                # hotbar slot with gumdrops for goo quests; 0 = leave goo to you
 gumdrops = 200         # gumdrops to use at most each run
 ants = false           # play the Ant Challenge when a quest needs it; uses your Ant Passes

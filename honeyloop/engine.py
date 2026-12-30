@@ -57,6 +57,7 @@ class Engine:
         self.hop_at, self.hop_seen = float("-inf"), set()
         self.done = {}  # job -> how often, for the reports
         self.tickets = 0  # spent on Ant Passes
+        self.event_seen = {}  # title -> how often in a row it was read as complete
         self.gumdrops, self.gummed = 0, float("-inf")  # used, and when we last did
         self.board = board or Board(cfg)
         self.measured_at = self.bees_at = None
@@ -117,6 +118,9 @@ class Engine:
         self.quests = sorted(kept + fresh,
                              key=lambda q: order.index(q.giver) if q.giver in order else 99)
         self.quests_at = self.clock()
+        for q in self.game.event_quests:
+            n = self.event_seen.get(q.title, 0)
+            self.event_seen[q.title] = n + 1 if q.state is State.COMPLETE else 0
         for q in self.quests:
             if q.giver in names:
                 self.givers.saw(q, self.quests_at)
@@ -228,6 +232,37 @@ class Engine:
                 self.scene({"cheer": {"giver": q.giver, "title": q.title}})
                 self.notify("quests", f"Quest handed in: {q.title}",
                             f"New quest: {now.title}" if now.state is State.ACTIVE else "")
+
+    DAILY = 20 * HOUR
+
+    def visit_for_event(self):
+        """Hand in finished event quests, and greet every giver once a day: during an event they
+        have a second quest beside the normal one. One of them on each trip."""
+        if not self.cfg["quests"]["event"] or self.busy():
+            return
+        now, done = self.board.now(), self.board.done
+        ready = [q for q in self.game.event_quests if self.event_seen.get(q.title, 0) >= 2
+                 and now > done.get(f"event:{q.giver}", float("-inf")) + HOUR]
+        giver = ready[0].giver if ready else next((
+            g for g in self.cfg["quests"]["givers"] if now > done.get(f"hello:{g}", float("-inf")) + self.DAILY), None)
+        if giver not in GIVERS or self.account.bees < travel.GIVER_BEES.get(giver, 0):
+            return
+        self.board.done[f"event:{giver}" if ready else f"hello:{giver}"] = now  # also if it fails
+        self.board.save()
+        self.status("Quest giver", giver.title())
+        self.show("bear", giver, f"Visiting {GIVERS[giver][0]}",
+                  f"{ready[0].title} is finished." if ready else "To ask for an event quest, once a day.")
+        try:
+            self.go("gtq", giver)
+            talked = self.game.talk(giver)
+            if talked and ready:
+                self.game.wait(1.5)
+                self.game.talk(giver)
+            self.log(f"{giver}: " + ("asked about event quests" if talked else "no prompt"))
+        except RouteError as e:
+            self.log(f"{giver}: {e}")
+        self.go_home(None)
+        self.event_seen.clear()
 
     # --- moving -----------------------------------------------------------------------
     def respawn(self, why):
@@ -402,6 +437,9 @@ class Engine:
             self.report_job(job, place, said)
             if isinstance(result, int):
                 self.board.ready_at(job, result)
+            elif result == "locked":
+                self.log(f"{job.label} isn't unlocked yet. {job.note}")
+                self.board.ready_at(job, 12 * HOUR)
             elif job.group != "planters":
                 each = place if job.group == "bugs" else None
                 self.board.stamp(job, each, ok=result in ("killed", "used", "played")
@@ -565,6 +603,8 @@ class Engine:
 
     def loot(self, job, place, _=None):
         """Use it, then pick up what it drops around us."""
+        if self.game.locked():
+            return "locked"
         result = self.press(job, place)
         if result == "used":
             self.game.wait(3)
@@ -955,6 +995,7 @@ class Engine:
         self.trip = self.clock()
         if current is None and not alt:
             self.visit_givers()
+            self.visit_for_event()
         here = self.do_jobs()
         minutes = self.default_field()[1]
         field = here or self.next_field(current)

@@ -541,3 +541,44 @@ def test_steps_back_on_the_pad_when_it_slid_off():
     g.on_pad = lambda: back.append(1) or setattr(g, "home", True) or True
     e.make_honey()
     assert g.bag == 0 and back == [1] and not g.lost_pollen and g.time < 20
+
+
+def test_event_quests_are_told_from_the_normal_ones():
+    from honeyloop.questlog import event_giver, giver_of
+    titles = {"PolarBear'sBeesmasFeast": "polar", "MotherBear'sGingerbread House": "mother",
+              "SpiritBear'sGalentine'sShrine": "spirit", "ScienceBear'sBeesmasLights": "science",
+              "Honey Bee's Honey Hunt": None, "PolarBear:Pumpkin Pie": None, "TheBasicsofBeesmas": None,
+              "Mark Mechanics": None}
+    assert {t: event_giver(t) for t in titles} == titles
+    assert giver_of("PolarBear'sBeesmasFeast") == "other"  # so it isn't taken for the normal quest
+
+
+def test_hands_in_event_quests_and_greets_once_a_day():
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("rose"))])
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    e.cfg["quests"].update(event=True, givers=["black", "polar"])
+    went, e.go = [], lambda kind, place: went.append(place)
+    for _ in range(4):
+        e.trip = e.clock()
+        e.visit_for_event()
+    assert went == ["black", "polar"] and g.talks == 2
+    g.event_quests = [quest(State.COMPLETE, want("rose", True), giver="polar", title="PolarBear'sBeesmasFeast")]
+    e.read_quests()
+    e.visit_for_event()
+    assert len(went) == 2  # one reading can be wrong
+    e.read_quests()
+    for _ in range(3):
+        e.trip = e.clock()
+        e.visit_for_event()
+    assert went == ["black", "polar", "polar"]
+
+
+def test_a_locked_machine_is_left_alone_for_long():
+    g = FakeGame(lambda g: [])
+    g.locked = lambda: True
+    e = engine(g, bees=41)
+    e.account, job = acct(41), JOBS["stockings"]
+    e.press = lambda *a: 1 / 0
+    e.do(Task(job, job.stops))
+    assert e.board.ready_in(job) > 11 * 3600 and not e.avoid
