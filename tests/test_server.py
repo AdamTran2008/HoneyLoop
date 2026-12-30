@@ -259,3 +259,18 @@ def test_token_is_kept_beside_the_link(tmp_path):
     assert discord.Discord({}, file=f).token == TOKEN
     d.disconnect()
     assert not f.exists()
+
+
+def test_signed_out_ends_it_with_a_clear_message(monkeypatch):
+    import cv2
+    from pathlib import Path
+    here = Path(__file__).parent
+    assert server.signed_out(cv2.imread(str(here / "signed_out.png")))
+    assert not server.signed_out(cv2.imread(str(here / "hive_view.jpg")))
+    g = lost_game(1)
+
+    def rejoin(*a, **k):
+        raise server.SignedOut
+    g.rejoin = rejoin
+    with pytest.raises(RuntimeError, match="Sign in to Roblox"):
+        engine(g).run()

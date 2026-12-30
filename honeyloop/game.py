@@ -505,18 +505,26 @@ class Game:
         return None
 
     def sprinkle(self, kind, slot):
-        """Place your sprinklers around where we stand. They must be 8 flowers apart."""
+        """Place your sprinklers evenly around where we stand, and come back to the middle.
+        They must be 8 flowers apart."""
         path = {"silver": ["w"], "golden": ["w", "a"], "diamond": ["w", "a", "s"]}.get(kind, [])
         back = {"w": "s", "a": "d", "s": "w", "d": "a"}
+        # The first one goes off to the side, so that the middle of all of them is where we stand.
+        aside = {"silver": [("s", 2.3)], "golden": [("s", 3.07), ("d", 1.53)],
+                 "diamond": [("s", 2.3), ("d", 2.3)]}.get(kind, [])
+        for key, tiles in aside:
+            self.hold({key})
+            self.travel(tiles)
+            self.hold(())
         self.jump_and_use(slot)
         for key in path:
             self.hold({key})
             self.travel(4.6)
             self.hold(())
             self.jump_and_use(slot)
-        for key in reversed(path):
+        for key, tiles in [(k, 4.6) for k in reversed(path)] + aside[::-1]:
             self.hold({back[key]})
-            self.travel(4.6)
+            self.travel(tiles)
             self.hold(())
 
     def jump_and_use(self, slot):

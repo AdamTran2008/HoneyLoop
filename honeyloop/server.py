@@ -14,6 +14,13 @@ SHARE = re.compile(r"[?&]code=([0-9a-f]{32})", re.I)
 CODE = re.compile(r"privateServerLinkCode=([\w-]{8,64})", re.I)
 
 
+class SignedOut(RuntimeError):
+    """Only the player can fix this, so it ends the run instead of starting Roblox again and again."""
+
+    def __init__(self):
+        super().__init__("Roblox is signed out. Sign in to Roblox, then press Start again")
+
+
 class Lost(Exception):
     """We are no longer in the game: disconnected, crashed or back on Roblox's home page."""
 
@@ -57,10 +64,28 @@ def others(seen=(), fetch=None):
     return found
 
 
+def signed_out(image, words=None):
+    """Roblox's first screen, with Create Account and Sign In in the middle."""
+    global _reader
+    if words is None:
+        if _reader is None:
+            from .questlog import Reader
+            _reader = Reader()
+        h, w = image.shape[:2]
+        middle = image[h // 5:4 * h // 5, w // 4:3 * w // 4] if h > 300 else image
+        words = [line.text for line in _reader(middle)]
+    words = {re.sub(r"\W", "", t).lower() for t in words}
+    return "createaccount" in words and bool(words & {"signin", "login"})
+
+
+_reader = None
+
+
 def wait_until_in(grabber, stopped, seconds=240, leaving=False):
     """The window handle once the game has loaded, or None. leaving: we are still in another
     server, so its screen has to disappear before what we see can be the new one."""
     end, good, gone_by = time.time() + seconds, 0, time.time() + 40
+    look = time.time() + 8
     while time.time() < end and not stopped.wait(0.5):
         hwnd = window.find()
         image = grabber.grab(hwnd) if hwnd else None
@@ -77,6 +102,10 @@ def wait_until_in(grabber, stopped, seconds=240, leaving=False):
             if inside and time.time() > gone_by:
                 return None  # Roblox didn't react to the link
             continue
+        if not inside and time.time() > look:  # reading takes a moment, so not every time
+            look = time.time() + 10
+            if signed_out(image):
+                raise SignedOut
         good = good + 1 if inside else 0
         if good >= 4:
             return hwnd
