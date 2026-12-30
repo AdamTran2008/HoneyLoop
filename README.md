@@ -179,6 +179,7 @@ it hasn't been seen working in the real game yet.
 | Goo quests, with gumdrops from a hotbar slot you choose | built |
 | Using boosters, clocks and dispensers because a quest asks for it | built |
 | Honey a minute measured for each field | built |
+| Beesmas machines: Stockings, Feast, Gingerbread House, Snow Machine, Candles, Samovar, Lid Art | built |
 | Robo Bear Challenge, blooms | not built |
 
 ## Tests

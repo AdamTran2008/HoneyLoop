@@ -118,6 +118,20 @@ DRAWINGS = {
     "blueboost": _booster("#3f7fc4", "#4fa8f6"), "redboost": _booster("#b8413b", "#f0625a"),
     "mm_normal": _cards("#6fae4c", _CELL), "mm_mega": _cards("#ffc629", _STAR.format("#f0625a")),
     "mm_extreme": _cards("#bda4ff", _STAR.format("#8d5cf0")), "mm_winter": _cards("#a9d8f5", _FLAKE),
+    "stockings": '<path d="M20 8h24v28l10 10c4 5 1 13-7 13H34c-9 0-14-5-14-14z" fill="#e2443f"/><rect x="16" y="4" width="32" height="13" rx="6" fill="#f7f2e4"/>'
+                 '<path d="M20 47c0 8 5 12 12 12-1-8-5-12-12-12zM47 59c8 0 11-8 7-13-6 2-8 7-7 13z" fill="#f7f2e4"/>',
+    "feast": '<ellipse cx="32" cy="50" rx="28" ry="8" fill="#f7f2e4"/><path d="M12 46c0-16 8-27 21-27s20 11 20 27c-10 6-31 6-41 0z" fill="#c9773a"/>'
+             '<path d="M18 41c1-9 6-15 13-16" stroke="#f0b27a" stroke-width="4" fill="none" stroke-linecap="round"/>'
+             '<path d="M48 29l7-10" stroke="#f7f2e4" stroke-width="6" stroke-linecap="round"/><circle cx="53" cy="16" r="4" fill="#f7f2e4"/><circle cx="58" cy="20" r="4" fill="#f7f2e4"/>',
+    "gingerbread": '<path d="M14 30h36v28H14z" fill="#b87333"/><path d="M6 32 32 8l26 24z" fill="#8a5a36"/><path d="M6 32 32 8l26 24q-6 6-9 0-4 6-9 0-4 6-8 0-4 6-8 0-5 6-9 0-3 6-9 0z" fill="#f7f2e4"/>'
+                   '<path d="M27 58V44a5 5 0 0 1 10 0v14z" fill="#f0625a"/><circle cx="20" cy="44" r="3" fill="#6fcf5a"/><circle cx="44" cy="44" r="3" fill="#ffc629"/>',
+    "snowmachine": _machine("#4fa8f6", '<g transform="translate(32 24) scale(1.2)">' + _FLAKE.replace("#4fa8f6", "#fff") + "</g>"),
+    "candles": '<path d="M8 50h48l-6 9H14z" fill="#d99a1c"/><path d="M12 28h10v22H12zM42 28h10v22H42z" fill="#f0625a"/><path d="M27 20h10v30H27z" fill="#f7f2e4"/>'
+               '<path d="M17 12c5 6 5 13 0 13s-5-7 0-13zM47 12c5 6 5 13 0 13s-5-7 0-13zM32 4c5 6 5 13 0 13s-5-7 0-13z" fill="#ffc629"/>',
+    "samovar": '<path d="M20 54h24l4 6H16z" fill="#a8650c"/><path d="M16 20h32c4 16-2 30-9 34H25c-7-4-13-18-9-34z" fill="#ffc629"/><path d="M22 20c0-7 4-11 10-11s10 4 10 11z" fill="#d99a1c"/>'
+               '<circle cx="32" cy="6" r="4" fill="#f0625a"/><path d="M16 26c-10-2-12 12-2 12M48 26c10-2 12 12 2 12" stroke="#d99a1c" stroke-width="4" fill="none"/><path d="M29 38h6v9h-6z" fill="#a8650c"/>',
+    "lidart": '<path d="M32 58V34" stroke="#8a5a36" stroke-width="6"/><circle cx="32" cy="26" r="21" fill="#a3b4c4"/><circle cx="32" cy="26" r="15" fill="#4fa8f6"/><g transform="translate(32 26)">'
+              + _STAR.format("#ffc629") + "</g>",
 }
 
 

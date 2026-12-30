@@ -177,6 +177,7 @@ class FakeGame(Keys):
     def at_last_hive(self): return False
     def press_e(self, *words, seek=True): return True
     def leave_trade(self): return False
+    def other_prompt(self): return None
 
     def talk(self, name=None):
         self.talks += 1

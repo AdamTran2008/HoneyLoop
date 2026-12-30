@@ -13,7 +13,8 @@ const text = (id, t) => { if (seen[id] !== t) { seen[id] = t; $(id).textContent 
 
 /* ---- where things are on the mountain ---- */
 const SPOT = {hive: () => HIVE(S.hive || 1), clock: [745, 350], blue: [1090, 440], red: [180, 420], blueberrydis: [1000, 560], strawberrydis: [520, 560],
-  treatdis: [120, 660], antpass: [250, 660], robopass: [560, 260], normalmm: [450, 230], megamm: [760, 230], extrememm: [600, 90], wintermm: [860, 230], commando: [90, 420], tunnelbear: [1120, 350]};
+  treatdis: [120, 660], antpass: [250, 660], robopass: [560, 260], normalmm: [450, 230], megamm: [760, 230], extrememm: [600, 90], wintermm: [860, 230], commando: [90, 420], tunnelbear: [1120, 350],
+  stockings: [760, 590], feast: [300, 380], gingerbread: [120, 600], snowmachine: [1090, 470], candles: [150, 450], samovar: [860, 300], lidart: [700, 60]};
 const spot = (kind, place) => { const p = (kind == 'bear' ? BEAR : POS)[place] || SPOT[place] || SPOT.hive; return typeof p == 'function' ? p() : p; };
 let from = HIVE(1), to = from, t0 = 0, takes = 0, trip = '';
 const put = (x, y, flip) => { $('flyer').setAttribute('transform', `translate(${x} ${y - 16})${flip ? ' scale(-1 1)' : ''}`);

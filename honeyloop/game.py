@@ -526,6 +526,11 @@ class Game:
         text = re.sub(r"[^a-z]", "", self.prompt_text())
         return not re.search("trad|robux", text) and any(w in text for w in words)
 
+    def other_prompt(self):
+        """What a prompt that we didn't press says, or None. It may hold another player's name."""
+        text = self.prompt_text() if self.has_prompt() else ""
+        return None if not text or re.search("trad", text) else text[-60:]
+
     def leave_trade(self):
         """Someone may ask us to trade. Never do that by ourselves: press Cancel."""
         image = self.frame()

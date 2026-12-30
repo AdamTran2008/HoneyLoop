@@ -38,6 +38,11 @@ def _bug(key, label, every, fields, limit=60):
                min(FIELD_BEES[f] for f in fields), limit=limit)
 
 
+def _event(key, label, every, place, who, gives):
+    return Job(key, label, "event", every, "loot", (("gtc", place),),
+               note=f"{gives} Only during Beesmas, after {who}'s Beesmas quest.")
+
+
 JOBS = {j.key: j for j in (
     _bug("ladybug", "Ladybugs", 5 * MIN, ("strawberry", "clover", "mushroom")),
     _bug("rhino", "Rhino Beetles", 5 * MIN, ("blueflower", "clover", "bamboo", "pineapple")),
@@ -73,6 +78,14 @@ JOBS = {j.key: j for j in (
         note="Costs 25 million honey."),
     Job("mm_winter", "Winter Memory Match", "memory", 4 * HOUR, "memory", (("gtc", "wintermm"),), 15,
         note="Only during Beesmas. Costs 100 snowflakes."),
+    # The winter event. All free, but each has to be unlocked by a Beesmas quest first.
+    _event("stockings", "Stockings", HOUR, "stockings", "Brown Bear", "A beequip and two more items."),
+    _event("feast", "Beesmas Feast", 90 * MIN, "feast", "Polar Bear", "Treats, and bond for your bees."),
+    _event("gingerbread", "Gingerbread House", 2 * HOUR, "gingerbread", "Mother Bear", "Gingerbread Bears."),
+    _event("snowmachine", "Snow Machine", 2 * HOUR, "snowmachine", "Bucko Bee", "A snow storm."),
+    _event("candles", "Honeyday Candles", 4 * HOUR, "candles", "Riley Bee", "Three red bees for a while, and wax."),
+    _event("samovar", "Samovar", 6 * HOUR, "samovar", "Dapper Bear", "Nectar and items."),
+    _event("lidart", "Onett's Lid Art", 8 * HOUR, "lidart", "Onett", "Three bees for a while, and items."),
 )}
 # What a booster can boost, from Natro Macro (GPL-3.0). It picks one of them itself.
 BOOSTS = {"blueboost": ("pinetree", "bamboo", "blueflower", "stump"),
@@ -116,7 +129,7 @@ def wanted_jobs(quests):
         for o in q.objectives if q.state is State.ACTIVE else ():
             text = re.sub(r"[^a-z]", "", o.target.lower())
             if o.action == "other" and not o.done and text.startswith("use"):
-                out += [k for k, j in JOBS.items() if j.group == "collect" and k not in out
+                out += [k for k, j in JOBS.items() if j.group in ("collect", "event") and k not in out
                         and re.sub(r"[^a-z]", "", j.label.lower()) in text]
     return out
 

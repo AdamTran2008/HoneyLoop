@@ -353,7 +353,7 @@ class Engine:
         rush = self.cfg["jobs"]["interrupt"]
 
         def extra(t):
-            return t.job.kind == "plant" or t.job.group in ("collect", "memory") \
+            return t.job.kind == "plant" or t.job.group in ("collect", "memory", "event") \
                 and t.job.key not in BOOSTS and t.job.key not in rush
         while True:
             work = field_work(self.quests, self.account, self.blocked)
@@ -377,7 +377,7 @@ class Engine:
             self.board.search(task.slot, needed=count != 0 or str(task.slot["slot"]) not in self.board.searched)
             if count == 0:
                 return self.look_for(task.slot)
-        action = {"kill": self.kill, "vicious": self.kill, "press": self.press,
+        action = {"kill": self.kill, "vicious": self.kill, "press": self.press, "loot": self.loot,
                   "memory": self.memory, "plant": self.plant, "harvest": self.harvest,
                   "ants": self.ants}[job.kind]
         def useful(place):
@@ -553,11 +553,21 @@ class Engine:
 
     def press(self, job, place, _=None):
         done = self.game.press_e(*re.findall(r"[a-z]{4,}", job.label.lower()))
+        if done is False and (saw := self.game.other_prompt()):
+            self.log(f'{job.label}: left alone what says "{saw}"')
         if done is True and job.key in BOOSTS:
             field = self.game.boosted(BOOSTS[job.key])
             self.boosted = (field, self.clock() + 15 * MIN) if field else None
             self.log(f"Boosted {field}" if field else "Couldn't read which field was boosted")
         return {True: "used", False: "no prompt"}[done] if isinstance(done, bool) else done
+
+    def loot(self, job, place, _=None):
+        """Use it, then pick up what it drops around us."""
+        result = self.press(job, place)
+        if result == "used":
+            self.game.wait(3)
+            self.collect(8)
+        return result
 
     def ant_goals(self):
         """What the quests still want from the Ant Challenge."""

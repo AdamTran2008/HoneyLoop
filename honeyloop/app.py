@@ -564,7 +564,8 @@ class Window(QMainWindow):
                  "with the pollen, and do it right away. Otherwise it waits for the next trip home.")
         for image, group, title in (("bug", "bugs", "Bug runs"), ("crown", "bosses", "Bosses and Vicious Bee"),
                                     ("clock", "collect", "Clock, dispensers and boosters"),
-                                    ("cards", "memory", "Memory Match")):
+                                    ("cards", "memory", "Memory Match"),
+                                    ("gift", "event", "Beesmas")):
             short = {"bosses": "Bosses", "collect": "Dispensers"}.get(group)
             cards = [self.two_across([self.job_card(j) for j in JOBS.values() if j.group == group])]
             if group == "bugs":

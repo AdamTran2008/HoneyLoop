@@ -500,3 +500,19 @@ def test_walks_to_the_middle_before_walking_home():
     assert held[0] == ("s", "a") or set(held[0]) == {"a", "s"}
     x, y = e.gatherer.pos
     assert x * x + y * y < 16 and held[-1] == ()
+
+
+def test_event_machines_are_used_and_their_loot_picked_up():
+    g = FakeGame(lambda g: [])
+    g.wait = lambda s: None
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    picked = []
+    e.collect = picked.append
+    for key in ("stockings", "feast", "gingerbread", "snowmachine", "candles", "samovar", "lidart"):
+        job = JOBS[key]
+        assert e.loot(job, job.stops[0][1]) == "used"
+        assert travel.best(*job.stops[0], e.account)
+    assert len(picked) == 7
+    g.press_e = lambda *a, **k: False  # not unlocked yet
+    assert e.loot(JOBS["samovar"], "samovar") == "no prompt" and len(picked) == 7
