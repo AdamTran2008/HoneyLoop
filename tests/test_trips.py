@@ -516,3 +516,28 @@ def test_event_machines_are_used_and_their_loot_picked_up():
     assert len(picked) == 7
     g.press_e = lambda *a, **k: False  # not unlocked yet
     assert e.loot(JOBS["samovar"], "samovar") == "no prompt" and len(picked) == 7
+
+
+def test_a_goal_that_was_not_read_is_not_finished():
+    from honeyloop.quests import with_forgotten
+    kill, sun = Objective("kill", "mantis", True), Objective("collect", "sunflower", False, 27, 60)
+    before = quest(State.ACTIVE, kill, sun, giver="polar", title="Pumpkin Pie")
+    half = quest(State.COMPLETE, kill, giver="polar", title="PumpkinPie")
+    q = with_forgotten(half, before)
+    assert q.state is State.ACTIVE and sun in q.objectives
+    done = quest(State.COMPLETE, kill, Objective("collect", "sunflower", True), giver="polar", title="Pumpkin Pie")
+    assert with_forgotten(done, before) is done
+    assert with_forgotten(half, None) is half
+    other = quest(State.COMPLETE, kill, giver="polar", title="Trail Mix")  # a new quest
+    assert with_forgotten(other, before) is other
+
+
+def test_steps_back_on_the_pad_when_it_slid_off():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    g.home, g.bag, back = False, 40, []
+    g.wait = lambda s: setattr(g, "time", g.time + s)
+    g.has_prompt = lambda: g.home
+    g.on_pad = lambda: back.append(1) or setattr(g, "home", True) or True
+    e.make_honey()
+    assert g.bag == 0 and back == [1] and not g.lost_pollen and g.time < 20

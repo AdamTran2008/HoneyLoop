@@ -10,7 +10,7 @@ from . import ants, hive, travel
 from .ground import Ground
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer, keys_for
-from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short
+from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short, with_forgotten
 from .questlog import Referee
 from .server import Lost, others
 from .stats import Watch
@@ -112,6 +112,8 @@ class Engine:
             fresh = [replace(q, objectives=tuple(replace(o, action="other", target=f"{o.target} goo")
                                                  if o.action == "goo" else o for o in q.objectives))
                      for q in fresh]
+        old = {q.giver: q for q in self.quests}
+        fresh = [with_forgotten(q, old.get(q.giver)) for q in fresh]
         self.quests = sorted(kept + fresh,
                              key=lambda q: order.index(q.giver) if q.giver in order else 99)
         self.quests_at = self.clock()
@@ -920,10 +922,20 @@ class Engine:
             return
         self.game.tap("e")
         start = self.clock()
+        alone, tries = 0, 0  # seconds without any prompt: then we aren't standing on the pad
         while self.clock() - start < 300:
             self.game.wait(1)
             if self.game.bag_done():
                 return
+            alone = 0 if self.game.has_prompt() else alone + 1
+            if alone >= 4:
+                alone, tries = 0, tries + 1
+                self.log("Slid off the hive pad, stepping back on")
+                if tries > 2 or not self.game.on_pad():
+                    self.respawn("couldn't get back on the hive pad")
+                if self.game.bag_done():
+                    return
+                self.game.tap("e")
         self.log("Still making honey after 5 minutes, carrying on")
 
     def cycle(self, current=None):

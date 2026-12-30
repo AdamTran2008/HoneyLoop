@@ -3,8 +3,9 @@
 The rule that prevents "tries to start the same quest forever": failing to read a quest is
 NOT the same as having no quest. Only a clear reading may send us to the quest giver.
 """
+import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from .travel import FIELD_BEES, key_of, reachable
@@ -115,6 +116,18 @@ COLOR_FIELDS = {
 def _serves(target, place):
     t = key_of(target)
     return t == "any" or t == place or place in COLOR_FIELDS.get(t, ())
+
+
+def with_forgotten(now, before):
+    """A quest looks complete when the line of its last open goal wasn't read. Goals that were
+    still open the last time can't just disappear, so put them back."""
+    same = before and re.sub(r"\W", "", now.title.lower()) == re.sub(r"\W", "", before.title.lower())
+    if now.state is not State.COMPLETE or not same:
+        return now
+    seen = {(o.action, o.target) for o in now.objectives}
+    gone = tuple(o for o in before.objectives if not o.done and o.action in (*FARMED, "kill")
+                 and (o.action, o.target) not in seen)
+    return replace(now, state=State.ACTIVE, objectives=now.objectives + gone) if gone else now
 
 
 def needs_goo(quests, place):

@@ -776,9 +776,22 @@ class Game:
             end = time.perf_counter() + 12
             while time.perf_counter() < end:
                 if self.at_hive():
-                    return True
+                    break
+            else:
+                return False
         finally:
             self.up("a")
+        return self.on_pad()
+
+    def on_pad(self):
+        """With a speed boost we slide on after letting go, past the pad: step back to it."""
+        for _ in range(12):
+            self.wait(0.3)
+            if self.at_hive():
+                return True
+            self.down("d")
+            self.wait(0.1)
+            self.up("d")
         return False
 
     def respawn(self):
