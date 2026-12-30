@@ -75,7 +75,12 @@ class Gatherer:
         return outward and math.hypot(x, y) >= self.cfg["leash_studs"]
 
     def step(self, detections, width, height):
-        """Return the keys to hold right now."""
+        """Return the keys to hold right now. Off the field any way back is fine, but on it we
+        never step over the edge: some fields end at a ledge that is too high to climb again."""
+        keys = self._step(detections, width, height)
+        return self.ground.fence(keys) if self.ground and not self.returning else keys
+
+    def _step(self, detections, width, height):
         back = self.ground and self.ground.way_back()
         if back:
             self.target = None

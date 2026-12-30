@@ -159,8 +159,8 @@ class Engine:
 
     # --- walking ------------------------------------------------------------------------
     def go(self, kind, place):
-        """Take the fastest route. Returns True if it used the red cannon. A cannon route that
-        goes wrong is walked from then on."""
+        """Take the fastest route. Returns True if it was a short cut (the red cannon or a glide),
+        so there is a safer way. A cannon route that goes wrong is walked from then on."""
         steps = travel.best(kind, place, self.account, self.avoid)
         cannon = ["cannon"] in steps
         if self.place:  # so the app can show the trip while it happens
@@ -171,11 +171,11 @@ class Engine:
             if cannon:
                 self.no_cannon(kind, place)
             raise
-        return cannon
+        return cannon or bool(steps) and travel.is_short_cut(kind, place, self.account, steps)
 
     def no_cannon(self, kind, place):
         self.avoid.add((kind, key_of(place)))
-        self.log(f"The red cannon route to {place} went wrong, so I'll walk there from now on")
+        self.log(f"The short cut to {place} went wrong, so I'll walk there from now on")
 
     def busy(self):
         """Enough errands for this trip: farming is what makes honey."""
@@ -703,7 +703,7 @@ class Engine:
         game.pollen_changed()
         rose = start
         questing = bool(field_work(self.quests, self.account, self.blocked)[field])
-        held, full, gathered, hopped, rare_at = (), 0, False, start, -9e9
+        held, full, gathered, hopped, rare_at, lost = (), 0, False, start, -9e9, []
         self.status("Gathering", field)
         self.farmed = True
         self.show("field", field, f"Farming {travel.title(field)}", self.why(field))
@@ -716,7 +716,7 @@ class Engine:
                 if held:
                     g.moved(held, min(now - last, self.SLOW), game.pace())
                 last = now
-                if now - seen > 0.4:
+                if now - seen > 0.2:
                     seen = now
                     g.look(image)
                     if now - passed > 1 and (kind := game.planter_here()):
@@ -748,6 +748,9 @@ class Engine:
                     if not g.returning:
                         self.log(f"{field}: no pollen, going back the way we came")
                         g.returning = True
+                        lost = [t for t in lost if now - t < 120] + [now]
+                        if len(lost) >= 3:  # we fell off something and can't get up again
+                            return "drifted"
                     if now - hopped > 1:  # there may be a ledge on the way
                         hopped = now
                         game.tap("space")

@@ -93,7 +93,7 @@ class Ground:
         self.outside = 0 if self.here else self.outside + 1
         near = same[r - 1:r + 4, c - 3:c + 4] > 0
         if near.mean() > 0.6:  # the light changes slowly, so keep learning
-            self.mix = 0.95 * self.mix + 0.05 * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
+            self.mix = 0.975 * self.mix + 0.025 * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
         if self.home is None:
             self.home, self.full = self.middle, self.field.sum()
         if not 0.8 < self.field.sum() / self.full < 1.25:
@@ -106,6 +106,16 @@ class Ground:
             return True
         r, c = self.spot(x / self.size[1], y / self.size[0] + 0.03)
         return self.field is not None and bool(self.field[max(0, r - 1):r + 2, max(0, c - 1):c + 2].mean() > 0.4)
+
+    def fence(self, keys):
+        """Leave out the keys that lead over the edge, which is about 9 studs ahead.
+        Never "w": the far end is hard to see, and from the near edge it is the only way back."""
+        if self.field is None or not self.here:
+            return keys
+        r, c = self.spot(*PLAYER)
+        steps = {"s": (2, 0), "a": (0, -2), "d": (0, 2)}  # our feet are a bit lower
+        return tuple(k for k in keys if k == "w" or self.field[min(ROWS - 1, max(0, r + steps[k][0])),
+                                                   min(COLS - 1, max(0, c + steps[k][1]))])
 
     @property
     def blind(self):

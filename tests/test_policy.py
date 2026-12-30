@@ -249,3 +249,14 @@ def test_stands_still_in_fog():
     assert g.step([Detection("rare", .9, 1100, 560)], 1920, 1008) == ()
     g.look(field_picture())
     assert g.step([], 1920, 1008)  # and on again once it can see
+
+
+def test_never_steps_over_the_edge_of_the_field():
+    from honeyloop.ground import Ground
+    g = Gatherer(CFG, {"token": 1})
+    g.ground = Ground(field_picture())
+    assert g.ground.fence(("w", "a")) == ("w", "a") and g.ground.fence(("s", "d")) == ("s", "d")
+    g.look(field_picture(0, 225))  # at the near edge
+    assert g.ground.here and g.ground.fence(("s", "d")) == ("d",) and g.ground.fence(("w",)) == ("w",)
+    g.look(field_picture(330, 0))  # at the right edge
+    assert g.ground.here and g.ground.fence(("s", "d")) == ("s",)

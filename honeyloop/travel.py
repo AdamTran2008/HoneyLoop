@@ -114,8 +114,19 @@ SHAKY = {("gtb", "red")}  # the short cut over the ramp ended below it in 4 of 5
 def best(kind, place, account, avoid=()):
     """The fastest route this account can take. `avoid` holds the (kind, place) whose cannon
     route went wrong; those are walked."""
+    return _best(kind, place, account, (kind, key_of(place)) in SHAKY | set(avoid))
+
+
+def is_short_cut(kind, place, account, steps):
+    """Is there a longer but safer way than these steps?"""
+    return steps != _best(kind, place, account, True)
+
+
+def _best(kind, place, account, careful):
     routes, wrong = [], None
-    for cannon in (False, True)[:1 + (account.red_cannon and (kind, key_of(place)) not in SHAKY | set(avoid))]:
+    if careful and kind == "gtc":  # with more bees Natro glides over the ramp to a dispenser
+        account = replace(account, bees=min(account.bees, 25))
+    for cannon in (False, True)[:1 + (account.red_cannon and not careful)]:
         try:
             routes.append(plan(kind, place, replace(account, red_cannon=cannon)))
         except RouteError as e:

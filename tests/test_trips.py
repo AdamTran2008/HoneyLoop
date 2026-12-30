@@ -4,7 +4,7 @@ import pytest
 import numpy as np
 
 from honeyloop import travel
-from honeyloop.jobs import BOOSTS, JOBS
+from honeyloop.jobs import BOOSTS, JOBS, Task
 from honeyloop.quests import Objective, State, reason
 from honeyloop.server import Lost
 from tests.test_engine import FakeGame, acct, engine, play, quest, want
@@ -457,3 +457,30 @@ def test_strayed_into_another_field_walks_home_from_there():
     g.field_messages = lambda image: [(str(next(n)), "pumpkin")]
     e.cycle("pinetree")
     assert ("wf", "pumpkin") in went and not g.lost_pollen
+
+
+def test_a_glide_that_missed_is_walked_next_time():
+    from honeyloop import travel
+    e = engine(FakeGame(lambda g: []), bees=41)
+    e.account = travel.Account(hive_slot=5, bees=41, move_speed=28, red_cannon=True)
+    results = iter(["no prompt", "used"])
+    e.press = lambda *a: next(results)
+    routes, follow = [], travel.follow
+    travel.follow = lambda steps, *a: routes.append(travel.duration(steps, e.account))
+    try:
+        for _ in range(2):
+            e.do(Task(JOBS["strawberry"], JOBS["strawberry"].stops))
+    finally:
+        travel.follow = follow
+    assert ("gtc", "strawberrydis") in e.avoid and routes[1] > 2 * routes[0]
+
+
+def test_gives_up_when_it_cannot_climb_back():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    e.board.due = lambda *a, **k: []
+    ticks = iter(range(10 ** 6))
+    # On the ledge some pollen still comes in now and then, so it never looks quite idle.
+    g.pollen_changed = lambda: next(ticks) % 24 == 0 if g.time > 40 else True
+    began = g.time
+    assert e.farm("pepper", 60) == "drifted" and g.time - began < 200
