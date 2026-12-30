@@ -78,27 +78,29 @@ def objective(text):
     if not done and not progress:
         percent = _PERCENT.search(text)
         if percent:
-            return Objective("other", text[:percent.start()].strip(), number(percent[1]) >= 100)
+            return Objective("other", text[:percent.start()].strip(), number(percent[1]) >= 100,
+                             number(percent[1]), 100)
         return None
     finished = bool(done) or number(progress[1]) >= number(progress[2]) > 0
+    count = (number(progress[1]), number(progress[2])) if progress else (0, 0)
     body = re.sub(r"[^a-z]", "", text[:(done or progress).start()].lower().replace("0", "o"))
     m = re.search(r"pollen(?:fromthe(\w+))?$", body)
-    if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or m and m[1] and re.match("a[nm]?[tl]?f[il1]*e[il1]*d$", m[1]):
-        have, need = (number(progress[1]), number(progress[2])) if progress else (0, 0)
-        return Objective("kill", "ants", finished, have, need,  # both are done in the Ant Challenge
+    field_of_ants = m and m[1] and re.match("a[nm]?[tl]?f[il1]*e[il1]*d$", m[1])
+    if re.match(r"(defeat|kill)o*(army|flying|fire|giant)?ants?$", body) or field_of_ants:
+        return Objective("kill", "ants", finished, *count,  # both are done in the Ant Challenge
                          "pollen" if m else re.sub("^(defeat|kill)o*", "", body))
     if re.match("(defeat|kill)", body):
         mob = next((job for words, job in MOBS.items() if words in body), None)
         # "Defeat 100 ants" and the like: we know it is a fight, but not one we can do.
-        return Objective("kill" if mob else "other", mob or body, finished)
+        return Objective("kill" if mob else "other", mob or body, finished, *count)
     if not body.startswith("collect") or not m:
-        return Objective("other", text[:(done or progress).start()].strip(), finished)
+        return Objective("other", text[:(done or progress).start()].strip(), finished, *count)
     place = m[1]
     if place:
         field = next((f for f in FIELD_BEES if place.startswith(f)), None)
-        return Objective("collect" if field else "other", field or place, finished)
+        return Objective("collect" if field else "other", field or place, finished, *count)
     color = next((c for c in ("red", "blue", "white") if body.endswith(c + "pollen")), "any")
-    return Objective("collect", color, finished)
+    return Objective("collect", color, finished, *count)
 
 
 STORY = {giver: [re.sub(r"\W", "", t.lower()) for t in titles] for giver, titles in json.loads(

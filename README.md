@@ -1,6 +1,6 @@
 # HoneyLoop
 
-![The Home page: the honeycomb fills with the backpack](docs/home.png)
+![The Home page: a mountain with all 17 fields, and a bee that shows where HoneyLoop is](docs/home.png)
 
 A Bee Swarm Simulator macro that looks at the screen. A small neural network finds tokens,
 a scoring function picks one, and the bot walks to it.
@@ -25,6 +25,10 @@ reads its memory. Automating a game can still carry account risk; use it at your
 - **Measures distance while walking.** It reads haste, Bear Morph and other speed boosts from the screen,
   so they don't make it overshoot.
 - **Picks a hive for you.** At the start it claims a free hive, or uses the one you have.
+- **Takes the fastest way.** 25 discovered types of bees unlock the red cannon. HoneyLoop reads that
+  number and uses the cannon wherever it beats walking. A cannon route that goes wrong is walked.
+- **Tells you why.** Home shows where it goes, the reason, and what comes next. You can click a
+  field to farm it on the next trip. Every session is also kept in `logs/`.
 - **Works without the red cannon.** All 17 fields have a route on foot. A field it can't
   reach twice is skipped for the session.
 - **Remembers your choices.** Everything is saved as you click, and whole setups can be named
@@ -130,6 +134,11 @@ it hasn't been seen working in the real game yet.
 | Wealth Clock | live |
 | Other dispensers, boosters, Memory Match | built |
 | Interrupting gathering for a job | live (Mondo Chick) |
+| Turning to find a free hive, and joining another server when all are taken | built |
+| Red cannon routes, chosen from your discovered bee types | built |
+| Boosters only for quests, then farming the boosted field | built |
+| Looking for a planter that is already placed | built |
+| Drawn Home and Quests pages (needs Edge's engine, part of Windows 11) | checked in the real window; plain pages otherwise |
 | Planters | placing live; harvesting built |
 | Sprinklers | live; other hotbar items built |
 | Discord messages and control | built; checked against Discord's servers, not in a real channel |

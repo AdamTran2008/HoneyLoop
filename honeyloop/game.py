@@ -307,13 +307,13 @@ class Game:
         self.wait(0.35)
 
     def read_bees(self):
-        """How many bees you have, read twice from the Bee menu."""
+        """How many bees you have and how many types you discovered, read twice from the Bee menu."""
         out = []
         if self.menu("bees", True):
             top = self.offset_y(self.frame()) + 145
             self.scroll_up()
             for _ in range(2):
-                out.append({k: v for k, v in self.read_page(top).items() if k == "bees"})
+                out.append({k: v for k, v in self.read_page(top).items() if k in ("bees", "types")})
                 self.wait(0.3)
             self.menu("bees", False)
         return out
@@ -550,9 +550,12 @@ class Game:
 
     def claim_hive(self, skip=()):
         """From spawn, walk to a free hive and claim it. Returns its slot, or None."""
+        self.menu("quest", False)  # an open menu hides the hives on the left
         self.tried, image = None, self.frame()
         if vision.facing_hives(image) < 0.12:  # red things in a field can look like the arrows
-            return None
+            if not self.face_hives():
+                return None
+            image = self.frame()
         slot = vision.pick_hive(vision.free_hives(image), skip)
         if slot is None:
             return None
@@ -576,6 +579,19 @@ class Game:
             self.wait(0.12)
             self.hold(())
             self.wait(0.3)
+        return None
+
+    def boosted(self, names):
+        """Which of these fields the message at the bottom right says was boosted, or None."""
+        for _ in range(5):
+            image = self.frame()
+            h, w = image.shape[:2]
+            text = re.sub(r"\W", "", " ".join(
+                l.text for l in self.reader(image[int(h * .7):h, int(w * .7):w].copy())).lower())
+            found = [n for n in names if n in text]
+            if "boost" in text and len(found) == 1:
+                return found[0]
+            self.wait(0.4)
         return None
 
     def measure_slot(self):
@@ -638,6 +654,7 @@ class Game:
     def respawn(self):
         """Loses unconverted pollen. The engine only calls this when it is lost."""
         self.release()
+        self.menu("quest", False)
         for key in ("esc", "r", "enter"):
             self.tap(key)
             self.wait(0.3)

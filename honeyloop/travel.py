@@ -14,6 +14,7 @@ FIELD_BEES = {"sunflower": 0, "dandelion": 0, "mushroom": 0, "blueflower": 0, "c
               "bamboo": 5, "spider": 5, "strawberry": 5, "pineapple": 10, "stump": 10,
               "cactus": 15, "pumpkin": 15, "pinetree": 15, "rose": 15, "mountaintop": 25,
               "pepper": 35, "coconut": 35}
+CANNON_TYPES = 25  # different bees ever discovered before the red cannon can be used
 OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b,
        ">=": lambda a, b: a >= b, "=": lambda a, b: a == b}
 
@@ -45,6 +46,13 @@ class Account:
 
 def key_of(name):
     return name.lower().replace(" ", "")
+
+
+TITLES = {"blueflower": "Blue Flower", "pinetree": "Pine Tree", "mountaintop": "Mountain Top"}
+
+
+def title(place):
+    return TITLES.get(key_of(place), key_of(place).title())
 
 
 def reachable(field, account):
@@ -87,6 +95,26 @@ def plan(kind, place, account):
 
 def seconds(tiles, account):
     return tiles * 4 / account.move_speed
+
+
+def duration(steps, account):
+    """About how long a route takes."""
+    return sum(seconds(s[1], account) if s[0] in ("walk", "travel") else s[1] if s[0] == "sleep"
+               else 5 if s[0] == "cannon" else 0.05 for s in steps)
+
+
+def best(kind, place, account, avoid=()):
+    """The fastest route this account can take. `avoid` holds the (kind, place) whose cannon
+    route went wrong; those are walked."""
+    routes, wrong = [], None
+    for cannon in (False, True)[:1 + (account.red_cannon and (kind, key_of(place)) not in avoid)]:
+        try:
+            routes.append(plan(kind, place, replace(account, red_cannon=cannon)))
+        except RouteError as e:
+            wrong = wrong or e
+    if not routes:
+        raise wrong
+    return min(routes, key=lambda s: duration(s, account))
 
 
 def follow(steps, account, io):

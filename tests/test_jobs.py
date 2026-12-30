@@ -17,7 +17,7 @@ def test_reads_the_real_menu_lines():
              "Critical Chance: 4%", "0% Super-Crit Chance:", "Bee Attack:"]
     got = stats.parse(lines)
     assert got == {"move_speed": 28, "bee_speed": 103, "convert_hive": 291, "convert": 3058,
-                   "bees": 41, "crit": 4}
+                   "bees": 41, "types": 39, "crit": 4}
 
 
 def test_impossible_values_are_ignored():
@@ -319,7 +319,7 @@ def test_a_countdown_on_the_prompt_sets_the_timer():
     g = FakeGame(lambda g: [])
     e = engine(g)
     e.board.cfg["jobs"]["on"] = ["clock"]
-    g.press_e = lambda: 1361
+    g.press_e, e.farmed = lambda: 1361, True
     e.do_jobs()
     assert 1200 < e.board.ready_in(JOBS["clock"]) < 1362
 

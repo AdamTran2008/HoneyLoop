@@ -10,3 +10,4 @@ discord.json
 *.tmp
 state.json
 /setups/
+/logs/

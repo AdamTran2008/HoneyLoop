@@ -13,7 +13,7 @@ NAMES = (("beemovespeed", "bee_speed"), ("movespeed", "move_speed"),
          ("criticalchance", "crit"), ("lootluck", "luck"), ("defense", "defense"),
          ("honeyfromtokens", "token_honey"), ("jumppower", "jump"))
 ROBLOX = Path(os.environ.get("LOCALAPPDATA", "")) / "Roblox" / "GlobalBasicSettings_13.xml"
-LIMITS = {"move_speed": (10, 80), "bees": (0, 50)}
+LIMITS = {"move_speed": (10, 80), "bees": (0, 50), "types": (1, 80)}
 
 
 def parse(texts):
@@ -25,6 +25,9 @@ def parse(texts):
         if m := re.search(r"youhave.*?bees", plain):
             if m.start() == 0 and numbers:
                 out["bees"] = float(numbers[0].replace(",", ""))
+            continue
+        if re.search("discovered.*types", plain) and numbers:
+            out["types"] = float(numbers[0].replace(",", ""))
             continue
         for words, name in NAMES:
             if plain == words or plain == "effective" + words:

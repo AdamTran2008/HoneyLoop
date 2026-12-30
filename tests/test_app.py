@@ -181,3 +181,59 @@ def test_every_job_has_its_own_drawing(qt):
     assert set(JOBS) == set(DRAWINGS)
     images = [picture(k, 58).toImage() for k in JOBS]
     assert all(a != b for i, a in enumerate(images) for b in images[:i])
+
+
+class FakeWorld:
+    def __init__(self): self.state, self.cheers = {}, []
+    def show_state(self, state): self.state = state
+    def cheer(self, what): self.cheers.append(what)
+
+
+def test_the_drawn_pages_get_the_plan_and_send_choices_back(window):
+    import json
+    w = window.world = FakeWorld()
+    try:
+        window.show_scene({"title": "Farming Clover", "kind": "field", "place": "clover", "why": "x",
+                           "next": [("job", "spider", "Spider", "y")], "cheer": {"giver": "black", "title": "Q"}})
+        assert w.cheers and w.state["title"] == "Farming Clover" and w.state["next"][0]["art"] == "spider"
+        json.dumps(w.state)  # it travels as text
+        window.world_said(["wish", "rose"])
+        assert window.wish == "rose"
+        window.show_scene({"title": "Farming Rose", "place": "rose"})
+        assert window.wish is None
+        window.world_said(["line", ["polar", "black"]])
+        assert window.saved[-1]["quests"]["givers"] == ["polar", "black"]
+        window.world_said(["option", "tickets", 20])
+        assert window.saved[-1]["quests"]["tickets"] == 20
+        window.world_said(["option", "givers", "nonsense"])
+        assert window.cfg["quests"]["givers"] == ["polar", "black"]
+    finally:
+        window.world = None
+
+
+def test_the_page_is_complete_and_needs_no_internet():
+    from honeyloop.ui import world
+    page = world.page()
+    assert "__" not in page.replace("__proto__", "") and len(page) < 1_900_000  # Edge takes 2 MB
+    assert "https://" not in page and "http://" not in page
+
+
+def test_log_is_kept_in_a_file(window, tmp_path):
+    window.log_file = tmp_path / "today.log"
+    window.add_log("Claimed hive 3")
+    assert window.log_file.read_text("utf-8").endswith("  Claimed hive 3\n")
+
+
+def test_red_cannon_can_be_automatic_or_yours(window):
+    window.set_cannon("Use it")
+    assert window.cfg["account"]["red_cannon"] and not window.cfg["auto"]["red_cannon"]
+    window.set_cannon("Automatic")
+    assert window.cfg["auto"]["red_cannon"]
+
+
+def test_telling_it_where_a_planter_stands(window):
+    slot = {"slot": 5, "kind": "Candy", "fields": ["Clover"]}
+    window.place_planter(slot, "rose")
+    assert window.board.planted["5"]["field"] == "rose"
+    window.place_planter(slot, "")
+    assert not window.board.planted

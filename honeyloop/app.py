@@ -14,8 +14,9 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, 
 
 from . import config, discord, hive, keys, remote, server, stats
 from .jobs import JOBS, PLANTERS, Board
-from .quests import GIVERS, State
-from .travel import FIELD_BEES, key_of
+from .quests import GIVERS, State, reason
+from .travel import CANNON_TYPES, FIELD_BEES, key_of, title
+from .ui import world
 from .ui.art import BLUE, RARITY, RED, WHITE, Badge, Comb, Face, Patch
 from .ui.creatures import Creature, picture
 from .ui.pickers import Choice, FieldPicker, Hotbar, Tally, cell, tool
@@ -37,6 +38,12 @@ PLANTER_COLOR = {"Paper": "#f7f2e4", "Ticket": "#ff9a3d", "Plastic": "#7fc4ff", 
                  "Red Clay": "#f0625a", "Blue Clay": "#4fa8f6", "Tacky": "#d8b26a", "Pesticide": "#8fd36c"}
 TROUBLE = ("couldn't", "lost", "knocked", "not in the game", "error", "failed", "not_a_field")
 GOOD_NEWS = ("claimed", "killed", "complete", "handed in", "harvested", "back in the game", "collected")
+
+
+def tone(text):
+    """How a line of the log looks: b = trouble, g = good news."""
+    low = text.lower()
+    return "b" if any(w in low for w in TROUBLE) else "g" if any(w in low for w in GOOD_NEWS) else ""
 
 
 def animations():
@@ -65,6 +72,7 @@ class Bridge(QObject):
     discord = Signal(bool, str)
     command = Signal(str)
     hived = Signal(list)
+    scene = Signal(dict)
 
 
 class Window(QMainWindow):
@@ -76,11 +84,14 @@ class Window(QMainWindow):
         self.started, self.trips, self.state = None, 0, ("Ready", "Press Start when you are in the game.")
         self.engine, self.reported, self.counted = None, 0, {}
         self.animated = animations()
+        self.scene, self.wish, self.log_file, self.world = {}, None, None, None
+        self.web = QApplication.instance().property("web") is True  # else the plain pages
         self.bridge = Bridge()
         self.discord = discord.Discord(self.cfg, self.bridge.discord.emit)
         self.bridge.discord.connect(self.discord_changed)
         self.bridge.command.connect(self.command)
         self.bridge.hived.connect(self.show_hive)
+        self.bridge.scene.connect(self.show_scene)
         self.remote = remote.Remote(lambda: self.discord.link, lambda: self.discord.token,
                                     self.bridge.command.emit, self.bridge.discord.emit)
         self.bridge.log.connect(self.add_log)
@@ -121,11 +132,18 @@ class Window(QMainWindow):
             b = QPushButton(name, objectName="tab", checkable=True, checked=i == tab)
             b.setFixedHeight(36)
             b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _=0, i=i: self.pages.setCurrentIndex(i))
+            b.clicked.connect(lambda _=0, i=i: self.open_page(i))
             self.tab_group.addButton(b, i)
             tabs.addWidget(b)
         tabs.addStretch()
-        self.pages.setCurrentIndex(tab)
+        self.tab = tab
+        if self.web:
+            if self.world is None:  # one for as long as we run: it can't be closed while it is answering
+                self.world = world.World()
+                self.world.said.connect(self.world_said)
+                self.world.failed.connect(self.no_web)
+            self.pages.addWidget(self.world)
+        self.open_page(tab)
         box.addWidget(top)
         box.addWidget(self.pages, 1)
         box.addWidget(self.bottom_bar())
@@ -135,6 +153,88 @@ class Window(QMainWindow):
         self.show_state()
         self.show_stats({})
         self.show_dues()
+
+    # --- the drawn pages ----------------------------------------------------------------
+    def open_page(self, i):
+        """Home and Quests are drawn by the web view, if this computer has one."""
+        self.tab = i
+        drawn = self.world and i in (0, 2)
+        self.pages.setCurrentWidget(self.world) if drawn else self.pages.setCurrentIndex(i)
+        if drawn:
+            self.show_world()
+
+    def no_web(self):
+        """Edge's engine is missing or broken: use the plain Home and Quests pages."""
+        self.web, self.world = False, None
+        self.build(self.tab)
+
+    def show_scene(self, new):
+        if cheer := new.pop("cheer", None):
+            if self.world:
+                self.world.cheer(cheer)
+        self.scene.update(new)
+        if new.get("title", "").startswith("Farming") and new.get("place") == self.wish:
+            self.wish = None
+        self.show_world()
+
+    def field_note(self, key, quests):
+        for p in self.board.planted.values():
+            if p["field"] == key:
+                left = p["ready"] - self.board.now()
+                return f"Your {p['kind']} Planter " + ("is ready to harvest here." if left <= 0
+                                                       else f"grows here, {ago(left)} left.")
+        note = reason(quests, key)
+        return "No quest needs this field right now." if note.startswith("No quest") else note
+
+    def show_world(self):
+        if not self.world:
+            return
+        s, a = self.scene, self.cfg["account"]
+        bees, quests = int(self.stats.get("bees", a["bees"])), self.engine.quests if self.engine else []
+        paused = self.running() and self.game and self.game.paused.is_set()
+        state = ("pause" if paused else "run") if self.running() else "bad" if self.state[0] == "Stopped by itself" else "off"
+
+        def item(kind, place, title, why):
+            return {"kind": kind, "place": place, "title": title, "why": why, "art": self.art_of(title)}
+        self.world.show_state({
+            "page": "quests" if self.tab == 2 else "home", "run": state, "message": self.state[1],
+            "title": s.get("title") or self.state[0], "why": s.get("why", ""), "kind": s.get("kind"),
+            "place": s.get("place"), "via": s.get("via", ""), "seconds": s.get("seconds", 0),
+            "art": self.art_of(s.get("title", "")), "next": [item(*n) for n in s.get("next", [])],
+            "quests": s.get("quests", []), "trips": self.trips, "bag": self.stats.get("backpack"),
+            "ran": ago(time.time() - self.started) if self.started else "", "bees": bees,
+            "hive": self.stats.get("hive_slot", a["hive_slot"]), "night": bool(self.stats.get("night")),
+            "cannon": a["types"] >= CANNON_TYPES if self.cfg["auto"]["red_cannon"] else a["red_cannon"],
+            "wish": self.wish, "still": not self.animated, "line": [g for g in self.cfg["quests"]["givers"] if g in GIVERS],
+            "givers": {k: {"name": n, "note": note} for k, (n, _, note) in GIVERS.items()},
+            "options": {k: self.cfg["quests"][k] for k in ("kill", "ants", "tickets", "check_minutes")},
+            "fields": {k: {"locked": bees < BEES_NEEDED[k], "why": self.field_note(k, quests)} for k in NAMES},
+            "news": [(t[:5], t[10:], tone(t[10:])) for t in self.lines[-60:]]})
+
+    @staticmethod
+    def art_of(title):
+        """The drawing for a job such as "Spider: Spider" or "Wealth Clock"."""
+        name = title.split(":")[0]
+        return next((j.key for j in JOBS.values() if j.label == name), "")
+
+    def world_said(self, what):
+        """Something was clicked on a drawn page."""
+        kind, *rest = what
+        if kind == "start":
+            self.start()
+        elif kind == "wish" and (rest[0] is None or rest[0] in NAMES):
+            self.wish = rest[0]
+            if self.engine:
+                self.engine.wish = self.wish
+            self.add_log(f"{title(self.wish)} is farmed next, because you picked it" if self.wish
+                         else "Back to choosing the fields by quest")
+        elif kind == "line" and set(rest[0]) <= set(GIVERS):
+            self.set("quests", "givers", list(rest[0]))
+            self.draw_givers()
+        elif kind == "option" and rest[0] in ("kill", "ants", "tickets", "check_minutes"):
+            old = self.cfg["quests"][rest[0]]
+            self.set("quests", rest[0], type(old)(rest[1]))
+        self.show_world()
 
     def set(self, section, key, value):
         """Every choice is saved the moment it is made."""
@@ -211,6 +311,8 @@ class Window(QMainWindow):
     def show_stats(self, new):
         self.stats.update(new)
         s, a = self.stats, self.cfg["account"]
+        if new.get("types") and int(new["types"]) != a["types"]:
+            self.set("account", "types", int(new["types"]))
         speed = s.get("move_speed", a["move_speed"])
         haste = s.get("haste") or 0
         self.tiles["move_speed"].setText(f"{speed:g}" + (f"  +{haste * 10}%" if haste else ""))
@@ -524,13 +626,23 @@ class Window(QMainWindow):
                                  size=QSize(210, 52), name=f"Planter field {n + 1}") for n in range(3)]
             second = row(label("Fields in turn", "muted"), *boxes, spacing=10)
             second.addStretch(1)
-            cards.append(card(first, second))
+            stands = FieldPicker(NAMES, grown["field"] if grown else "", lambda k, s=s: self.place_planter(s, k),
+                                 BEES_NEEDED, self.cfg["account"]["bees"], none="Not placed",
+                                 size=QSize(210, 52), name="Planter already placed in")
+            third = row(label("Already placed in", "muted"), stands, spacing=10)
+            third.addStretch(1)
+            cards.append(card(first, second, third))
         if len(slots) < 3:  # the game allows three at once
             free = next(n for n in (4, 5, 6, 7, 1, 2, 3) if n not in [s["slot"] for s in slots])
             cards.append(button("+  Add a planter", lambda: (
                 slots.append({"slot": free, "kind": "Plastic", "fields": ["Clover"]}),
                 config.save(self.cfg), self.draw_planters()), "add"))
         self.planter_cards = self.redraw(self.planter_list, self.planter_cards, cards, at=3)
+
+    def place_planter(self, slot, field):
+        """You know where it stands: the next trip goes there to see whether it is grown."""
+        self.board.found(slot, field, 0) if field else self.board.forget(slot)
+        QTimer.singleShot(0, self.draw_planters)
 
     # --- hive -------------------------------------------------------------------------
     def hive_page(self):
@@ -601,6 +713,11 @@ class Window(QMainWindow):
         self.advice.setText(text)
 
     # --- settings ---------------------------------------------------------------------
+    def set_cannon(self, choice):
+        self.set("auto", "red_cannon", choice == "Automatic")
+        if choice != "Automatic":
+            self.set("account", "red_cannon", choice == "Use it")
+
     def settings_page(self):
         page, a, auto = Page(), self.cfg["account"], self.cfg["auto"]
 
@@ -628,9 +745,10 @@ class Window(QMainWindow):
             setting("Read them again every", "", Stepper(
                 auto["check_minutes"], 2, 120, 1, " min", name="Read stats every",
                 changed=lambda v: self.set("auto", "check_minutes", int(v)))),
-            setting("I can use the red cannon", "Leave this off on newer accounts: every field is then "
-                    "reached on foot.", Toggle(a["red_cannon"], lambda v: self.set("account", "red_cannon", v),
-                                               "Red cannon")),
+            setting("Red cannon", "Automatic uses it once you have discovered 25 types of bees, wherever "
+                    "it is faster than walking.", combo(["Automatic", "Use it", "Always walk"], (
+                        "Automatic" if auto["red_cannon"] else "Use it" if a["red_cannon"] else "Always walk"),
+                        self.set_cannon)),
             self.graphics_line()))
         self.server_section(page)
         self.setup_list = page.section(
@@ -835,7 +953,7 @@ class Window(QMainWindow):
             self.cfg[section].update(new[section])
         config.save(self.cfg)
         self.add_log(f"Loaded setup {name}")
-        self.build(tab=self.pages.currentIndex())
+        self.build(tab=self.tab)
 
     def delete_setup(self, name):
         if self.sure(f"Delete the setup “{name}”?"):
@@ -894,13 +1012,15 @@ class Window(QMainWindow):
                                      status=b.status.emit, claimed=b.claimed.emit,
                                      stats=lambda v: b.stats.emit(dict(v)), board=self.board,
                                      notify=lambda *a: self.discord.say(*a, picture=a[0] != "field"),
-                                     leader=self.remote.leader, hived=b.hived.emit)
+                                     leader=self.remote.leader, hived=b.hived.emit,
+                                     scene=lambda v: b.scene.emit(dict(v)))
+                self.engine.wish = self.wish
                 self.engine.run()
             except Exception as e:  # shown to the user; keys are released in Engine.run
                 message = str(e) or type(e).__name__
             game.release()
             b.ended.emit(message)
-        self.started, self.trips = time.time(), 0
+        self.started, self.trips, self.scene = time.time(), 0, {}
         self.engine, self.reported, self.counted = None, time.time(), {}
         self.discord.say("info", "HoneyLoop started")
         self.thread = threading.Thread(target=work, daemon=True)
@@ -945,12 +1065,14 @@ class Window(QMainWindow):
     def add_log(self, text):
         self.lines = self.lines[-999:] + [time.strftime("%H:%M:%S  ") + text]
         self.write_log(self.lines[-1])
+        if self.log_file:
+            with open(self.log_file, "a", encoding="utf-8") as f:
+                f.write(self.lines[-1] + "\n")
 
     def write_log(self, line):
         """The time quietly, good news green, trouble red."""
         when, text = line.split("  ", 1)
-        low = text.lower()
-        color = (BAD if any(w in low for w in TROUBLE) else GOOD if any(w in low for w in GOOD_NEWS) else TEXT)
+        color = {"b": BAD, "g": GOOD, "": TEXT}[tone(text)]
         self.log_box.appendHtml(f'<span style="color:{MUTED}">{when[:5]}</span>&nbsp;&nbsp;'
                                 f'<span style="color:{color}">{html.escape(text)}</span>')
 
@@ -974,6 +1096,8 @@ class Window(QMainWindow):
             if self.gathering:
                 self.big_detail.setText(f"Here for {ago(time.time() - self.gathering[1])}.")
             self.show_dues()
+            if self.tab in (0, 2):
+                self.show_world()
             every = self.cfg["discord"]["report_minutes"] * 60
             if self.started and every and time.time() - self.reported >= every:
                 self.reported = time.time()
@@ -998,7 +1122,9 @@ def logo():
 
 
 def make_app():
+    web = world.prepare()
     app = QApplication(sys.argv)
+    app.setProperty("web", web)
     app.setStyle("Fusion")
     QFontDatabase.addApplicationFont(str(FONT))
     p = QPalette()
@@ -1017,6 +1143,8 @@ def make_app():
 def main():
     app = make_app()
     w = Window()
+    (config.ROOT / "logs").mkdir(exist_ok=True)
+    w.log_file = config.ROOT / "logs" / time.strftime("%Y-%m-%d.log")
     w.remote.start()
     w.show()
     sys.exit(app.exec())

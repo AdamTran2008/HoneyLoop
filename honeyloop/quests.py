@@ -74,6 +74,26 @@ class GiverPolicy:
         self.streak.pop(quest.giver, None)
 
 
+def short(n):
+    """31900000 -> "31.9M"."""
+    for size, unit in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if n >= size:
+            return f"{n / size:.1f}".removesuffix(".0") + unit
+    return f"{n:g}"
+
+
+def reason(quests, place):
+    """In plain words, who needs this field: "Brown Bear needs 31.9M more pollen here." """
+    for q in quests:
+        if q.state is State.ACTIVE:
+            for o in q.objectives:
+                if o.action == "collect" and not o.done and _serves(o.target, place):
+                    kind = f"{o.target} " if o.target in COLOR_FIELDS else ""
+                    left = f"{short(o.need - o.have)} more " if o.need > o.have else ""
+                    return f"{GIVERS[q.giver][0]} needs {left}{kind}pollen from here."
+    return "No quest needs a field right now, so this is the next one on your list."
+
+
 COLOR_FIELDS = {
     "red": ["pepper", "rose", "strawberry", "mushroom"],
     "blue": ["pinetree", "bamboo", "blueflower"],

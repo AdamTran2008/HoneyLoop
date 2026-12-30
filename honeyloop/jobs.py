@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import ROOT
-from .quests import State
+from .quests import State, field_work
 from .travel import FIELD_BEES, key_of
 
 STATE = ROOT / "state.json"
@@ -73,6 +73,9 @@ JOBS = {j.key: j for j in (
     Job("mm_winter", "Winter Memory Match", "memory", 4 * HOUR, "memory", (("gtc", "wintermm"),), 15,
         note="Only during Beesmas. Costs 100 snowflakes."),
 )}
+# What a booster can boost, from Natro Macro (GPL-3.0). It picks one of them itself.
+BOOSTS = {"blueboost": ("pinetree", "bamboo", "blueflower", "stump"),
+          "redboost": ("rose", "strawberry", "mushroom", "pepper")}
 HOPS = {"vichop": "vicious", "mondohop": "mondo"}
 MONSTERS = {k for k, j in JOBS.items() if j.kind == "kill"}
 # How a quest names them -> job
@@ -110,19 +113,21 @@ class Board:
 
     def __init__(self, cfg, file=STATE, now=time.time):
         self.cfg, self.file, self.now = cfg, Path(file) if file else None, now
-        self.done, self.planted = {}, {}
+        self.done, self.planted, self.searched = {}, {}, []
         self.misses = {}       # failures in a row this session
         try:
             saved = json.loads(self.file.read_text("utf-8")) if self.file else {}
             self.done = {k: float(v) for k, v in saved.get("done", {}).items()}
             self.planted = dict(saved.get("planted", {}))
+            self.searched = [str(s) for s in saved.get("searched", [])]
         except (OSError, ValueError, AttributeError):
             pass
 
     def save(self):
         if self.file:
             temp = self.file.with_suffix(".tmp")
-            temp.write_text(json.dumps({"done": self.done, "planted": self.planted}, indent=1), "utf-8")
+            temp.write_text(json.dumps({"done": self.done, "planted": self.planted,
+                                        "searched": self.searched}, indent=1), "utf-8")
             temp.replace(self.file)
 
     # --- timers -----------------------------------------------------------------------
@@ -162,6 +167,9 @@ class Board:
             job = JOBS.get(key)
             if job is None or account.bees < job.bees:
                 continue
+            if key in BOOSTS and cfg["boost_for_quests"] and not any(
+                    field_work(quests, account)[f] for f in BOOSTS[key]):
+                continue  # nobody needs a field that it can boost
             if interrupting and (key not in cfg["interrupt"] or key not in cfg["on"]):
                 continue
             if job.night and not night:
@@ -201,6 +209,24 @@ class Board:
                                            "ready": self.now() + hours * HOUR}
         self.done[f"turn:{slot['slot']}"] = self.done.get(f"turn:{slot['slot']}", 0) + 1
         self.save()
+
+    def found(self, slot, field, seconds):
+        """One that somebody placed by hand stands in this field, ready in so many seconds."""
+        self.planted[str(slot["slot"])] = {"field": key_of(field), "kind": slot["kind"],
+                                           "ready": self.now() + seconds}
+        self.save()
+
+    def forget(self, slot):
+        """It isn't standing anywhere after all."""
+        self.planted.pop(str(slot["slot"]), None)
+        self.save()
+
+    def search(self, slot, needed):
+        """Its hotbar slot is empty: remember whether its fields still have to be looked through."""
+        key = str(slot["slot"])
+        if needed == (key in self.searched):
+            self.searched = [s for s in self.searched if s != key] + ([] if needed else [key])
+            self.save()
 
     def harvested(self, slot):
         self.planted.pop(str(slot["slot"]), None)

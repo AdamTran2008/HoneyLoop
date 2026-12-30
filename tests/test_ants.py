@@ -137,9 +137,8 @@ def ant_engine(monkeypatch, gains, tickets=0, passes=1, allowed=True):
     me.detector, me.tickets, me.account, me.said, me.quests = None, 0, None, [], [quest()]
     me.log = me.said.append
     me.respawn = lambda why: None
-    me.route = lambda *a: None
+    me.go = lambda *a: None
     me.read_quests = lambda names=None: setattr(me, "quests", [quest()])
-    monkeypatch.setattr(engine.travel, "follow", lambda *a: None)
     monkeypatch.setattr(ants, "walk", lambda *a: None)
 
     def buy(game, most):

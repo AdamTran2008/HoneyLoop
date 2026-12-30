@@ -8,12 +8,14 @@ classes = ["token"]
 hive_slot = 3          # 1-6, counted from the ramp/cannon side
 bees = 10
 move_speed = 20.0      # from the in-game stats, without haste
-red_cannon = false     # leave off until the account can really use it
+red_cannon = false     # used only when [auto] red_cannon is off
+types = 0              # different bees ever discovered; 25 unlock the red cannon
 
 [auto]                 # read these from the game; off = keep the number typed above
 move_speed = true
 bees = true
 hive_slot = true
+red_cannon = true      # work it out from the types you discovered
 check_minutes = 10     # how often to look again while running
 
 [quests]
@@ -26,6 +28,7 @@ tickets = 0            # tickets to spend at most on Ant Passes for quests, each
 [jobs]                 # see jobs.py for every name
 on = []                # what to do whenever it is ready
 interrupt = []         # these also stop gathering; the others wait for the next trip home
+boost_for_quests = true  # red and blue boosters only when a quest needs one of their fields
 respawn_bonus = 0      # % faster monster respawn, e.g. 15 with a gifted Vicious Bee
 
 [sprinkler]
