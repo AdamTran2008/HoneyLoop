@@ -260,3 +260,16 @@ def test_never_steps_over_the_edge_of_the_field():
     assert g.ground.here and g.ground.fence(("s", "d")) == ("d",) and g.ground.fence(("w",)) == ("w",)
     g.look(field_picture(330, 0))  # at the right edge
     assert g.ground.here and g.ground.fence(("s", "d")) == ("s",)
+
+
+def test_goes_back_when_too_far_from_the_middle():
+    g = Gatherer(CFG, {"token": 1, "rare": 6})
+    beside = [Detection("token", .9, 1300, 560)]
+    assert g.step(beside, 1920, 1008) == ("d",)
+    g.pos = (0.0, CFG["leash_studs"] * 1.5)
+    assert g.step(beside, 1920, 1008) == ("w",)
+    g.pos = (0.0, CFG["leash_studs"] * 0.8)
+    assert g.step(beside, 1920, 1008) == ("w",)  # keeps going, no dithering
+    assert g.step([Detection("rare", .9, 1300, 560)], 1920, 1008) == ("d",)
+    g.pos = (0.0, 0.0)
+    assert g.step(beside, 1920, 1008) == ("d",)

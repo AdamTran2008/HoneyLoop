@@ -37,6 +37,7 @@ class Ground:
     def __init__(self, image):
         self.size, self.field, self.home, self.here = image.shape[:2], None, None, True
         self.middle, self.outside, self.mix, self.full = None, 0, None, None
+        self.fills = False
         m = mixes(image)
         r, c = self.spot(*PLAYER)
         part = m[r - 2:r + 5, c - 8:c + 9].reshape(-1, m.shape[2])
@@ -96,9 +97,16 @@ class Ground:
             self.mix = 0.975 * self.mix + 0.025 * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
         if self.home is None:
             self.home, self.full = self.middle, self.field.sum()
-        if not 0.8 < self.field.sum() / self.full < 1.25:
-            return pos
-        return tuple(float(v) for v in (self.home - self.middle) / stud)
+            self.fills = self.field[-1].any()  # from the middle it goes on below the picture
+        x, y = (float(v) for v in (self.home - self.middle) / stud)
+        size = self.field.sum() / self.full
+        if 0.8 < size < 1.25:
+            return x, y
+        # From the near edge it looks smaller and ends above the bottom of the picture. How far
+        # we are to the side is unsure then, because a tree or a rock often hides a part.
+        if size <= 0.8 and self.fills and y > 0 and not self.field[-1].any():
+            return pos[0], y
+        return pos
 
     def on_field(self, x, y):
         """Is the ground below this token part of the field? True as well if we never knew."""

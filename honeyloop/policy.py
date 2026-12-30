@@ -41,6 +41,7 @@ class Gatherer:
         self.rest_until = 0.0   # ignore tokens until then
         self.path = []          # [keys, studs] walked lately, newest last
         self.returning = False  # we left the field: retrace the path backwards
+        self.homing = False     # we went too far from the middle
         self.ground = None      # a ground.Ground, once we stand in the middle of a field
 
     def look(self, image):
@@ -91,6 +92,8 @@ class Gatherer:
         if self.ground and self.ground.blind and not self.returning:
             self.target = None  # walking on by guesswork took us out of the field
             return ()
+        far = math.hypot(*self.pos)
+        self.homing = far > self.cfg["leash_studs"] * (0.6 if self.homing else 1.4)
         px, py = width * self.cfg["player_x"], height * self.cfg["player_y"]
         if self.target and self.chasing > self.cfg["give_up"]:
             # Still not there: it is behind a wall, or not a token at all.
@@ -101,6 +104,8 @@ class Gatherer:
             dx, dy = d.x - px, d.y - py
             dist = math.hypot(dx, dy) / height
             if dist < self.cfg["reach"] or self._leaves_leash(dx, dy):
+                continue
+            if self.homing and d.name != "rare":  # too far from the sprinklers: first go back
                 continue
             if not worth[i] or self.ground and not self.ground.on_field(d.x, d.y):
                 continue
@@ -120,6 +125,6 @@ class Gatherer:
             self.chasing = 0.0
         if best:
             return keys_for(best.x - px, best.y - py)
-        if math.hypot(*self.pos) > self.cfg["leash_studs"] / 2:
+        if far > self.cfg["leash_studs"] / 2:
             return keys_for(-self.pos[0], -self.pos[1])
         return ("w", "d", "s", "a")[int(self.clock / self.cfg["roam_step"]) % 4],
