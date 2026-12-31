@@ -49,6 +49,14 @@ def path_in_front(image, field):
     return None
 
 
+def path_is_behind(image):
+    """Have we just crossed a path while walking forwards? Then it lies right in front of the
+    camera, between the field we came from and ours."""
+    middle = np.zeros((ROWS, COLS), bool)
+    middle[:, COLS // 4:3 * COLS // 4] = True
+    return path_in_front(image, middle) is not None
+
+
 def merged(m):
     """The same mixes without telling strong from very strong colour, which differs at night."""
     parts = m.reshape(*m.shape[:-1], SATS - 1, HUES)
@@ -70,6 +78,7 @@ class Ground:
         grass = part[part.sum(axis=1) > 0.45]
         if len(grass) >= 6:
             self.mix = np.median(grass, axis=0)
+            self.first = self.mix
             self.look(image, (0.0, 0.0))
 
     @staticmethod

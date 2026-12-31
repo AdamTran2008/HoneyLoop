@@ -847,7 +847,10 @@ def test_one_mistake_in_the_program_does_not_end_the_night():
     assert len(cycles) == 3 and sum("Mistake in HoneyLoop" in s for s in said) == 3 and e.respawns == 2
 
 
-def test_steps_back_from_a_neighbouring_field_once():
+def test_steps_back_from_a_neighbouring_field_once(monkeypatch):
+    import honeyloop.engine as engine_module
+    looks = []
+    monkeypatch.setattr(engine_module, "path_is_behind", lambda image: looks.append(1) or len(looks) == 5)
     g = FakeGame(lambda g: [quest(State.ACTIVE, want("pumpkin"))])
     g.field, held, n = "pumpkin", [], [0]
     g.hold = lambda keys: held.append(set(keys))
@@ -862,5 +865,13 @@ def test_steps_back_from_a_neighbouring_field_once():
     e.account, e.log = acct(41), said.append
     e.read_quests()
     assert e.farm("pumpkin", 10) == "strayed" and e.strayed == "cactus"  # the second time it goes home
-    assert held.count(9) == 1 and held[held.index(9) - 1] == {"w"}
+    assert len(looks) == 5 and held[held.index(4) - 1] == {"w"} and held.count(4) == 1
     assert sum("stepping back into Pumpkin" in s for s in said) == 1
+
+
+def test_goes_home_when_the_way_back_is_not_found(monkeypatch):
+    import honeyloop.engine as engine_module
+    monkeypatch.setattr(engine_module, "path_is_behind", lambda image: False)
+    e = engine(FakeGame(lambda g: []), bees=41)
+    start = e.clock()
+    assert not e.step_back("w") and e.clock() - start < 20

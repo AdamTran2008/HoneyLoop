@@ -79,6 +79,8 @@ class Gatherer:
         x, y = VECTOR[key]
         self.pos, self.path, self.target = (-14.0 * x, -14.0 * y), [], None
         self.returning, self.homing = False, True
+        if self.ground and self.ground.mix is not None:  # it may have got used to the other field
+            self.ground.mix = self.ground.first
 
     def _leaves_leash(self, dx, dy):
         x, y = self.pos

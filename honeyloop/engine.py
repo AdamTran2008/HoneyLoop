@@ -8,7 +8,7 @@ import traceback
 from dataclasses import replace
 
 from . import ants, hive, travel
-from .ground import Ground
+from .ground import Ground, path_is_behind
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer, keys_for
 from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short, with_forgotten, worth_it
@@ -846,13 +846,10 @@ class Engine:
                             return "strayed"
                         crossed, self.stayed = now, False
                         self.log(f"This is {travel.title(other)}, stepping back into {travel.title(field)}")
-                        game.hold({way})
-                        try:
-                            game.travel(9)
-                        finally:
-                            game.hold(())
+                        if not self.step_back(way):
+                            return "strayed"
                         g.came_back(way)
-                        referee, asked, held = Referee(field), self.clock() + 6, ()
+                        referee.others, asked, held = [], self.clock() + 6, ()  # it keeps what it has seen
                         last = rose = self.clock()
                         continue
                     if game.died:
@@ -925,6 +922,25 @@ class Engine:
                 for job in JOBS.values():
                     if job.group == "bugs" and ("gtf", field) in job.stops:
                         self.board.stamp(job, field)
+
+    def step_back(self, way):
+        """Out of a neighbouring field into our own. False if we can't tell that we got there."""
+        game = self.game
+        game.hold({way})
+        try:
+            if way != "w":
+                game.travel(9)
+                return True
+            gone, last = 0.0, self.clock()
+            while gone < 30:  # tiles
+                if path_is_behind(game.frame()):
+                    game.travel(4)
+                    return True
+                now = self.clock()
+                gone, last = gone + (now - last) * game.pace() / 4, now
+            return False
+        finally:
+            game.hold(())
 
     def pass_planter(self, kind, field):
         """While farming we came by one of our own planters. Only its owner gets the prompt."""
