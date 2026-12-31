@@ -697,3 +697,27 @@ def test_farming_ends_when_the_game_says_we_died():
     e.read_quests()
     start = e.clock()
     assert e.farm("stump", 10) == "died" and e.clock() - start < 10
+
+
+def test_after_dying_the_camera_is_put_right_again():
+    g = FakeGame(lambda g: [])
+    turned = []
+    g.home, g.face_hives = True, lambda: turned.append(1) or True
+    e = engine(g, bees=41)
+    e.after_dying()
+    assert turned and e.respawns == 0
+    g.face_hives = lambda: False
+    e.after_dying()
+    assert e.respawns == 1
+
+
+def test_time_beside_a_field_says_nothing_about_it():
+    g = FakeGame(lambda g: [])
+    g.honey = lambda: 2e6
+    e = engine(g, bees=41)
+    e.stayed = False
+    e.count_honey("dandelion", 1e6, 200)
+    assert e.board.pace() == {}
+    e.stayed = True
+    e.count_honey("dandelion", 1e6, 200)
+    assert e.board.pace()["dandelion"] == 3e5

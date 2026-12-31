@@ -65,6 +65,7 @@ class Engine:
         self.dark, self.sprinkled, self.used = 0, None, {}
         self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
+        self.stayed = True
         self.trouble, self.resting = {}, {}  # field -> when we died or got lost there; until when it rests
         for giver in GIVERS:  # who had no quest for us, also before a restart
             left = self.board.done.get(f"nothing:{giver}", float("-inf")) + self.givers.NOTHING - self.board.now()
@@ -458,6 +459,8 @@ class Engine:
                                  or job.kind == "vicious")
             if useful(place) and result in ("killed", "not there"):
                 return place
+            if str(result).startswith("died"):
+                self.after_dying()
             self.go_home(place if kind == "gtf" else None)
             self.convert()
             if job.kind == "vicious" and result == "killed":
@@ -782,6 +785,7 @@ class Engine:
             self.status("Placing sprinklers", field)
             game.sprinkle(sprinkler["kind"], sprinkler["slot"])
             self.sprinkled = field
+        self.stayed = True  # not a second outside, so what we get here says how good the field is
         g.ground = Ground(game.frame())  # we stand in the middle now
         self.gatherer = g
         start = last = looked = seen = self.clock()
@@ -835,6 +839,7 @@ class Engine:
                     return "died"  # and are at the hive now
                 elif gathered and now - rose > self.RETRACE_AFTER:
                     if not g.returning:
+                        self.stayed = False
                         self.log(f"{field}: no pollen, going back the way we came")
                         g.returning = True
                         lost = [t for t in lost if now - t < 120] + [now]
@@ -872,7 +877,8 @@ class Engine:
                     held = ()
                     counted, since = self.quests, max(self.quests_at or 0, start)
                     self.read_quests([q.giver for q in self.quests if q.state is State.ACTIVE])
-                    self.count_pollen(field, counted, self.quests_at - since)
+                    if self.stayed:
+                        self.count_pollen(field, counted, self.quests_at - since)
                     last = rose = self.clock()
                     if any(q.state is State.UNREADABLE for q in self.quests):
                         continue  # don't abandon a field because of a bad reading
@@ -1060,10 +1066,14 @@ class Engine:
             self.go_home(self.strayed)
             self.convert()
             return field
-        if ended in ("drifted", "died"):  # the walk home starts in the field, so it can't work from here
-            self.respawn("we died" if ended == "died" else "no pollen for a while, so we must have left the field")
-            self.sprinkled = None
+        if ended == "died":
+            self.after_dying()
+            self.convert()
             self.count_honey(field, before, self.clock() - began)  # so it learns how poor it is there
+            return None if self.give_rest(field) else field
+        if ended == "drifted":  # the walk home starts in the field, so it can't work from here
+            self.respawn("no pollen for a while, so we must have left the field")
+            self.sprinkled = None
             return None if self.give_rest(field) else field
         self.centre()
         self.go_home(field)
@@ -1073,6 +1083,16 @@ class Engine:
             self.rotation += 1
             self.field_time = 0.0
         return field if ended in ("full", "interrupt") else None
+
+    def after_dying(self):
+        """The game puts us at our hive, but with the camera close by and turned any way."""
+        self.sprinkled = None
+        for _ in range(10):
+            if self.game.at_hive():
+                break
+            self.game.wait(1)
+        if not (self.game.at_hive() and self.game.face_hives()):
+            self.respawn("we died")
 
     def give_rest(self, field):
         """Dying or getting lost twice in half an hour: something there is too strong for us, like
@@ -1092,7 +1112,8 @@ class Engine:
         after = self.game.honey()
         if before is None or after is None or seconds < 60 or not 0 <= after - before < 1e11:
             return
-        self.board.earn(field, after - before, seconds)
+        if self.stayed:
+            self.board.earn(field, after - before, seconds)
         self.log(f"{travel.title(field)}: {short(after - before)} honey in {seconds / 60:.0f} min, "
                  f"{short((after - before) / seconds * 60)} a minute")
 
