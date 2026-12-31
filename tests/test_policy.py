@@ -301,3 +301,27 @@ def test_takes_a_few_steps_when_something_keeps_blocking_the_view():
     assert [around.count((k,)) for k in "wdsa"] == [2, 2, 2, 2]  # and ends where it began
     g.pos = (0.0, -30.0)
     assert g.peek(20) == ("s",)
+
+
+def test_the_sides_of_the_field_tell_how_far_we_moved_sideways():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import STUD, Ground
+
+    def view(moved=0, hidden=False):  # studs to the right, so the field moves to the left
+        image = np.full((900, 1600, 3), 235, np.uint8)
+        points = []
+        for y, half in ((330, 200), (900, 540)):
+            scale = half / 325  # 325 is half of the field where we stand
+            middle = 800 - moved * STUD[0] * 900 * scale
+            points += [(middle - half, y), (middle + half, y)]
+        a, b, c, d = points
+        cv2.fillPoly(image, [np.array([a, b, d, c], np.int32)], (60, 150, 40))
+        if hidden:
+            image[330:900, 800:1600] = 235  # a cloud
+        return image
+    g = Ground(view())
+    x, _ = g.look(view(moved=10), (10.0, 0.0))
+    assert 7 < x < 13
+    assert g.look(view(hidden=True), (4.0, 0.0))[0] == 4.0  # half of it hidden says nothing
+    assert g.look(view(moved=0), (40.0, 0.0))[0] == 40.0  # nobody jumps that far: maybe a neighbour

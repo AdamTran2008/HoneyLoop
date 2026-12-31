@@ -127,16 +127,58 @@ class Ground:
         if self.home is None:
             self.home, self.full = self.middle, self.field.sum()
             self.wide = self.field.sum(axis=1)
+            self.sides, self.far = self.edges(), 0
             self.fills = self.field[-1].any()  # from the middle it goes on below the picture
         x, y = (float(v) for v in (self.home - self.middle) / stud)
         size = self.field.sum() / self.full
+        side = self.sideways(stud[0] / block[0])
+        if side is None and 0.8 < size < 1.25 and self.whole():
+            side = x
+        if side is None:
+            side = pos[0]
+        elif abs(side - pos[0]) > 20 and self.far < 25:
+            # We can't have jumped that far. A neighbour that looks alike would say this.
+            self.far += 1
+            side = pos[0]
+        else:
+            self.far = 0
         if 0.8 < size < 1.25:
-            return x, y
+            return side, y
         # From the near edge it looks smaller and ends above the bottom of the picture. How far
         # we are to the side is unsure then, because a tree or a rock often hides a part.
         if size <= 0.8 and self.fills and y > 0 and not self.field[-1].any():
-            return pos[0], y
-        return pos
+            return side, y
+        return side, pos[1]
+
+    def whole(self):
+        """Is it as wide as it was in most rows? Then nothing large hides a part of it."""
+        seen = self.wide > 0
+        return bool(np.mean(np.abs(self.field.sum(axis=1)[seen] / self.wide[seen] - 1) < 0.25) > 0.7)
+
+    def edges(self):
+        """{row: (left, right)} of the field, for the rows in which both lie inside the picture."""
+        out = {}
+        for r in np.nonzero(self.field.any(axis=1))[0]:
+            c = np.nonzero(self.field[r])[0]
+            if c[0] > 0 and c[-1] < COLS - 1 and len(c) >= 3:
+                out[int(r)] = float(c[0]), float(c[-1] + 1)
+        return out
+
+    def sideways(self, stud):
+        """How many studs we are to the side of where we came, from both edges of the field. In
+        the same row it always looks equally wide, so rows in which it doesn't are partly hidden.
+        `stud` is the width of one stud in blocks where we stand. None if too few rows are clear."""
+        me = PLAYER[1] * ROWS
+        across = [(b - a) for r, (a, b) in self.sides.items() if abs(r - me) <= 1.5]
+        if not across:
+            return None
+        width, found = np.mean(across) / stud, []  # of the whole field, in studs
+        for r, (a, b) in self.edges().items():
+            if r in self.sides:
+                a0, b0 = self.sides[r]
+                if 0.8 < (b - a) / (b0 - a0) < 1.25:
+                    found.append(((a0 + b0) - (a + b)) / 2 / (b0 - a0) * width)
+        return float(np.median(found)) if len(found) >= 3 else None
 
     def too_wide(self, area):
         """The camera moves along with us, so in the same row of the picture a field always looks
