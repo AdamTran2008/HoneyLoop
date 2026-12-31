@@ -12,6 +12,7 @@ from honeyloop.quests import State
     ("Collect10.000.000Pollenfromthe PumpkinPatch.5.760/10.000.000", ("collect", "pumpkin", False)),
     ("Collect100.000,000Pollenfromt thePine TreeForest. 77,700,688/100,000,000", ("collect", "pinetree", False)),
     ("Collect 100,000,000 Pollen from the Strawberr Field. 80,000,000/100,000,000", ("collect", "strawberry", False)),
+    ("Collect57.000.000Pollenfrom the DandelionField.39.022,080/ /57,000.000", ("collect", "dandelion", False)),
     ("Collect 500 Pollen. 500/500", ("collect", "any", True)),
     ("Collect4.000.000GoofromtheBlue FlowerField.3.618/4.000.000", ("goo", "blueflower", False)),
 ])
@@ -93,3 +94,11 @@ def test_finished_quest_that_says_who_to_talk_to_is_complete():
     log.add([Line(t, 40 * i + 10, 40 * i + 30) for i, t in enumerate(texts)], 1000)
     log.ended = True
     assert [q.state for q in log.result(["black"])] == [State.COMPLETE]
+
+
+def test_a_gift_for_another_bear_is_not_a_goal_of_this_quest():
+    log = Log()
+    log.add([Line("Getting Stumped", 40, 60), Line("Obtain 1 Lightning Sticker to give to Science Bear. 0/1", 80, 100),
+             Line("Collect 300,000,000 Pollen from the Stump Field. 5/300,000,000", 120, 140)], 900)
+    (goals,) = log.quests.values()
+    assert [o.target for o in goals.values()] == ["stump"]

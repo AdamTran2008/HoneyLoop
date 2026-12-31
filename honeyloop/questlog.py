@@ -13,7 +13,7 @@ from .travel import FIELD_BEES
 
 WIDTH = 310  # the text column of the quest menu, in pixels
 _NUM = r"[\doO][\doO.,\s]*"
-_PROGRESS = re.compile(rf"({_NUM})/\s*({_NUM})$")
+_PROGRESS = re.compile(rf"({_NUM})/[\s/]*({_NUM})$")
 _PERCENT = re.compile(r"\(\s*([\doO.]+)\s*%\s*\)$")
 _DONE = re.compile(r"complete[!l1i.]*(\s*talk\s*to.*)?$", re.I)  # "Complete! Talk to Black Bear."
 
@@ -236,6 +236,10 @@ class Log:
                 if self.title is None:
                     continue
                 owners[o.action, key] = self.title
+                gift = re.search(r"to\s?give\s?to\s?(\w+?)\s?bear", b.text, re.I)
+                if gift and gift[1].lower() in GIVERS and gift[1].lower() not in (
+                        giver_of(self.title), event_giver(self.title)):
+                    continue  # its own title wasn't read, and this quest could never be complete
                 known = self.quests[self.title]
                 new |= (o.action, key) not in known
                 known[o.action, key] = o

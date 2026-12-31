@@ -1134,7 +1134,10 @@ class Engine:
         return self.board.pace() if self.cfg["quests"]["smart"] else {}
 
     def why(self, field):
-        return "You picked this field." if field == self.wish else reason(self.quests, field)
+        if field == self.wish:
+            return "You picked this field."
+        pace = self.pace()
+        return reason(worth_it(self.quests, self.account, self.blocked, pace) if pace else self.quests, field)
 
     def next_field(self, current):
         """The field you picked, then one that was just boosted if a quest needs it."""

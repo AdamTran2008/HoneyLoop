@@ -75,6 +75,18 @@ class Gatherer:
         outward = x * dx + y * dy > 0
         return outward and math.hypot(x, y) >= self.cfg["leash_studs"]
 
+    def peek(self, looks):
+        """What to do after so many looks (5 a second) without seeing the field. Often a bee is in
+        front of the camera, so wait. But a tree or a giant dandelion stays there until we move:
+        then go to the middle, and there a few steps to each side and back."""
+        if looks < 15:
+            return ()
+        x, y = self.pos
+        if math.hypot(x, y) > 10:
+            return keys_for(-x, -y)
+        n = (looks - 15) % 20
+        return ("wdsa"[n // 5],) if n % 5 < 2 else ()
+
     def step(self, detections, width, height):
         """Return the keys to hold right now. Off the field any way back is fine, but on it we
         never step over the edge: some fields end at a ledge that is too high to climb again."""
@@ -91,7 +103,7 @@ class Gatherer:
             return tuple(OPPOSITE[k] for k in self.path[-1][0])
         if self.ground and self.ground.blind and not self.returning:
             self.target = None  # walking on by guesswork took us out of the field
-            return ()
+            return self.peek(self.ground.outside)
         far = math.hypot(*self.pos)
         self.homing = far > self.cfg["leash_studs"] * (0.6 if self.homing else 1.4)
         px, py = width * self.cfg["player_x"], height * self.cfg["player_y"]

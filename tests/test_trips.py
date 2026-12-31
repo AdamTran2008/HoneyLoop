@@ -729,3 +729,10 @@ def test_dying_after_a_kill_is_reported_as_such():
     g.news = lambda image: "mantis youdied"
     e = engine(g, bees=41)
     assert e.kill(JOBS["mantis"], "pinetree") == "died after defeating one"
+
+
+def test_a_goal_of_which_the_number_was_not_read_keeps_what_was_known():
+    from honeyloop.quests import with_forgotten
+    before = quest(State.ACTIVE, goal("dandelion", 30e6, 57e6), giver="brown")
+    now = quest(State.ACTIVE, Objective("other", "Collect 57,000,000 Pollen from the Dandelion Field", False), giver="brown")
+    assert "dandelion" in [o.target for o in with_forgotten(now, before).objectives]

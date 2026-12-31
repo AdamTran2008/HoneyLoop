@@ -292,3 +292,12 @@ def test_a_neighbour_across_the_path_never_becomes_part_of_the_field():
     g.look(view(near_edge=560), (0.0, 0.0))  # at the front, where only a small part of it is left
     assert g.here and not g.field[:, :4].any()
     assert g.fence(("s", "a")) == ("a",)
+
+
+def test_takes_a_few_steps_when_something_keeps_blocking_the_view():
+    g = Gatherer({**CFG, "leash_studs": 20.0}, {}) if "CFG" in globals() else Gatherer({"leash_studs": 20.0}, {})
+    assert g.peek(3) == g.peek(14) == ()  # a bee flying by
+    around = [g.peek(n) for n in range(15, 35)]
+    assert [around.count((k,)) for k in "wdsa"] == [2, 2, 2, 2]  # and ends where it began
+    g.pos = (0.0, -30.0)
+    assert g.peek(20) == ("s",)
