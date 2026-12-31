@@ -789,3 +789,39 @@ def test_the_way_home_from_rose_avoids_the_fence():
     steps = travel.plan("wf", "rose", acct(41))
     assert steps[6] == ["walk", 6.7, ["a"]] and steps[10] == ["walk", 22, ["w"]]
     assert travel.plan("wf", "rose", acct(41)) == steps  # Natro's own data stays as it is
+
+
+def test_looks_for_spirit_bear_behind_us_as_well():
+    from honeyloop.game import Game
+    g, at, held = Game.__new__(Game), {"x": 0, "y": 0}, []
+    g.down, g.up, g.wait = held.append, held.remove, lambda s: None
+
+    def travel(tiles):
+        k = held[-1]
+        at["x"] += tiles * ((k == "d") - (k == "a"))
+        at["y"] += tiles * ((k == "w") - (k == "s"))
+    g.travel = travel
+    g.prompts = lambda *words: at["y"] <= -4 and at["x"] <= -1
+    assert g.seek("spirit") and g.sought == "4 back, 1 left"
+    at.update(x=0, y=0)
+    g.prompts = lambda *words: at["y"] >= 3
+    assert g.seek("panda") and at["x"] < 0  # everyone else: forwards, as before
+
+
+def test_a_finished_quest_is_handed_in_after_a_full_backpack_too():
+    state = {"polar": State.ACTIVE}
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("pepper")),
+                            quest(state["polar"], want("rose", state["polar"] is State.COMPLETE), giver="polar", title="P")])
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    e.cfg["quests"]["givers"] = ["black", "polar"]
+    went = []
+    e.go = lambda kind, place: went.append((kind, place))
+    e.farm, e.centre = (lambda field, minutes: "full"), lambda: None
+    current = e.cycle(None)
+    assert current == "pepper" and ("gtq", "polar") not in went
+    state["polar"] = State.COMPLETE
+    e.read_quests()
+    e.read_quests()  # one reading can be wrong
+    e.cycle(current)
+    assert ("gtq", "polar") in went

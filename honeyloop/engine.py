@@ -1028,6 +1028,8 @@ class Engine:
                 pass  # still useful here: finish this field before visiting anyone
             else:
                 current = None
+        if any(q.state is State.COMPLETE and self.givers.wants(q, self.clock()) for q in self.quests):
+            current = None  # we are at the hive with an empty backpack: the best moment to hand it in
         self.trip = self.clock()
         for f in [f for f, until in self.resting.items() if self.trip > until]:
             del self.resting[f]

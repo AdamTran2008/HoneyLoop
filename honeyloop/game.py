@@ -562,20 +562,24 @@ class Game:
 
     def seek(self, *words):
         """A route can end a few steps beside the thing. Feel around for its prompt: forwards (also
-        up a ladder) at some places to the left, then to the right."""
+        up a ladder) at some places to the left, then to the right. Spirit Bear is behind us when a
+        speed boost took us too far, so there backwards first."""
         moved = [0, 0]
-        for side in "aaadddddd":
-            for key, tiles in ((side, 1), ("w", 1), ("w", 1)):
-                self.down(key)
-                try:
-                    self.travel(tiles)
-                finally:
-                    self.up(key)
-                moved[0 if key == "w" else 1] += tiles if key != "a" else -tiles
-                if self.prompts(*words):
-                    self.wait(0.2)
-                    self.sought = f"{moved[0]} forwards, {abs(moved[1])} {'left' if moved[1] < 0 else 'right'}"
-                    return True
+        steps = [k for side in "aaadddddd" for k in (side, "w", "w")]
+        if "spirit" in words:
+            steps = [*"ssassassdddwwdww", *steps]
+        for key in steps:
+            self.down(key)
+            try:
+                self.travel(1)
+            finally:
+                self.up(key)
+            moved[0 if key in "ws" else 1] += 1 if key in "wd" else -1
+            if self.prompts(*words):
+                self.wait(0.2)
+                self.sought = (f"{abs(moved[0])} {'back' if moved[0] < 0 else 'forwards'}, "
+                               f"{abs(moved[1])} {'left' if moved[1] < 0 else 'right'}")
+                return True
         self.sought = "nothing"
         return False
 
