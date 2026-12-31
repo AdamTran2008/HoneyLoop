@@ -845,3 +845,22 @@ def test_one_mistake_in_the_program_does_not_end_the_night():
     with pytest.raises(ValueError):
         e.run()
     assert len(cycles) == 3 and sum("Mistake in HoneyLoop" in s for s in said) == 3 and e.respawns == 2
+
+
+def test_steps_back_from_a_neighbouring_field_once():
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("pumpkin"))])
+    g.field, held, n = "pumpkin", [], [0]
+    g.hold = lambda keys: held.append(set(keys))
+    g.travel = lambda tiles: held.append(tiles)
+
+    def messages(image):
+        n[0] += 1
+        return [(f"{n[0]}honeyfromcactusfield", "cactus")]
+    g.field_messages = messages
+    e = engine(g, bees=41)
+    said = []
+    e.account, e.log = acct(41), said.append
+    e.read_quests()
+    assert e.farm("pumpkin", 10) == "strayed" and e.strayed == "cactus"  # the second time it goes home
+    assert held.count(9) == 1 and held[held.index(9) - 1] == {"w"}
+    assert sum("stepping back into Pumpkin" in s for s in said) == 1

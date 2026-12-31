@@ -801,6 +801,7 @@ class Engine:
         self.gatherer = g
         start = last = looked = seen = self.clock()
         passed = start  # when we last came by a planter
+        crossed = float("-inf")  # when we last stepped back from a neighbouring field
         referee, asked = Referee(field), start + 6  # by then the messages of the last place are gone
         game.pollen_changed()
         rose = start
@@ -840,7 +841,20 @@ class Engine:
                     asked = now
                     if other := referee.add(game.field_messages(image)):
                         self.strayed = other
-                        return "strayed"
+                        way = travel.BACK.get((field, other))
+                        if not way or now - crossed < 90:
+                            return "strayed"
+                        crossed, self.stayed = now, False
+                        self.log(f"This is {travel.title(other)}, stepping back into {travel.title(field)}")
+                        game.hold({way})
+                        try:
+                            game.travel(9)
+                        finally:
+                            game.hold(())
+                        g.came_back(way)
+                        referee, asked, held = Referee(field), self.clock() + 6, ()
+                        last = rose = self.clock()
+                        continue
                     if game.died:
                         return "died"  # and are at the hive now
                 bag, spent = game.backpack(), now - start
