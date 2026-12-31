@@ -8,6 +8,8 @@ Picked flowers leave white squares, so only grass counts, and all that lies betw
 import cv2
 import numpy as np
 
+from . import vision
+
 ROWS, COLS = 18, 32           # blocks in the picture
 HUES, SATS = 12, 4            # colour bins; the brightness is left out, it changes at night
 PLAYER = (0.50, 0.55)
@@ -31,6 +33,12 @@ def mixes(image):
     return out.reshape(ROWS, COLS, n)[:, :, 1:]
 
 
+def merged(m):
+    """The same mixes without telling strong from very strong colour, which differs at night."""
+    parts = m.reshape(*m.shape[:-1], SATS - 1, HUES)
+    return np.concatenate([parts[..., 0, :], parts[..., 1:, :].sum(axis=-2)], axis=-1)
+
+
 class Ground:
     """Create it in the middle of the field, then call `look` now and then."""
 
@@ -38,6 +46,8 @@ class Ground:
         self.size, self.field, self.home, self.here = image.shape[:2], None, None, True
         self.middle, self.outside, self.mix, self.full = None, 0, None, None
         self.fills = False
+        self.dark, self.relearn = vision.night(image), 0  # looks to go with the other light
+        self.wide = None  # how many blocks wide the field was in each row when we came
         m = mixes(image)
         r, c = self.spot(*PLAYER)
         part = m[r - 2:r + 5, c - 8:c + 9].reshape(-1, m.shape[2])
@@ -63,7 +73,13 @@ class Ground:
             return pos
         m = mixes(image)
         soft = np.stack([cv2.blur(m[:, :, b], (3, 3)) for b in range(m.shape[2])], axis=2)
-        same = (np.minimum(soft, self.mix).sum(axis=2) > SAME * self.mix.sum()).astype(np.uint8)
+        dark = vision.night(image)
+        if self.dark is None:
+            self.dark = dark
+        elif dark is not None and dark != self.dark:  # night fell, or it got light again
+            self.dark, self.relearn = dark, 25
+        a, b = (merged(soft), merged(self.mix)) if self.relearn else (soft, self.mix)
+        same = (np.minimum(a, b).sum(axis=2) > SAME * b.sum()).astype(np.uint8)
         same[:3] = 0  # honey, pollen and menus
         n, label, info, _ = cv2.connectedComponentsWithStats(same, connectivity=4)
         h, w = self.size
@@ -73,6 +89,8 @@ class Ground:
         # while the whole stays about as large as the field looked when we came.
         me = np.array(PLAYER) * (COLS, ROWS)
         parts = [np.argwhere(label == i)[:, ::-1] for i in range(1, n) if area[i] >= 5]
+        if pos[1] < -4:  # past the middle, so what is only above us isn't it, such as the green shop
+            parts = [p for p in parts if p[:, 1].max() >= me[1] - 1]
         # From further away it looks smaller.
         if not parts or max(map(len, parts)) < (0.03 if self.home is None or self.outside < 2 else 0.014) * same.size:
             self.field, self.here = None, False
@@ -82,9 +100,18 @@ class Ground:
         whole = self.hull(parts[:1])
         used = parts[:1]
         middle = parts[0].mean(axis=0)
+        # Right beside a wall the camera comes closer and everything looks wider.
+        large = self.home is not None and whole.sum() > 0.12 * self.full
         for p in sorted(parts[1:], key=lambda p: np.hypot(*(p.mean(axis=0) - middle))):
             more = self.hull(used + [p])
-            if more.sum() <= 1.15 * (self.full or 1.5 * whole.sum()):
+            if self.home is None:
+                # No flowers are picked yet, so our field is nearly one piece: a part that brings
+                # much other ground along, such as a path, belongs to a neighbour.
+                extra = int(more.sum()) - int(whole.sum())
+                fits = len(p) >= 0.3 * extra or extra <= 0.15 * whole.sum()
+            else:
+                fits = more.sum() <= 1.15 * self.full and not (large and self.too_wide(more))
+            if fits:
                 used, whole = used + [p], more
         self.field = whole > 0
         rows, cols = np.nonzero(self.field)
@@ -94,9 +121,12 @@ class Ground:
         self.outside = 0 if self.here else self.outside + 1
         near = same[r - 1:r + 4, c - 3:c + 4] > 0
         if near.mean() > 0.6:  # the light changes slowly, so keep learning
-            self.mix = 0.975 * self.mix + 0.025 * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
+            speed = 0.12 if self.relearn else 0.025
+            self.mix = (1 - speed) * self.mix + speed * m[r - 1:r + 4, c - 3:c + 4][near].mean(axis=0)
+            self.relearn = max(0, self.relearn - 1)
         if self.home is None:
             self.home, self.full = self.middle, self.field.sum()
+            self.wide = self.field.sum(axis=1)
             self.fills = self.field[-1].any()  # from the middle it goes on below the picture
         x, y = (float(v) for v in (self.home - self.middle) / stud)
         size = self.field.sum() / self.full
@@ -107,6 +137,14 @@ class Ground:
         if size <= 0.8 and self.fills and y > 0 and not self.field[-1].any():
             return pos[0], y
         return pos
+
+    def too_wide(self, area):
+        """The camera moves along with us, so in the same row of the picture a field always looks
+        about equally wide. Wider means that a neighbour was added to it."""
+        if self.wide is None:
+            return False
+        known = (self.wide > 0) & (self.wide < COLS - 2)
+        return bool((area.sum(axis=1)[known] > 1.6 * self.wide[known] + 1).any())
 
     def on_field(self, x, y):
         """Is the ground below this token part of the field? True as well if we never knew."""

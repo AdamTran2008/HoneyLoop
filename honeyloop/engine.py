@@ -534,7 +534,9 @@ class Engine:
         defeated, left = False, None
 
         def health():
-            return "" if left is None else f", it had {left:.0%} health left"
+            if left is not None:
+                return f", it had {left:.0%} health left"
+            return " after defeating one" if defeated else ""
         try:
             while True:
                 image = game.frame()
@@ -546,12 +548,14 @@ class Engine:
                     seen, left = now, bar[2]
                 elif game.monsters(image):
                     seen = now
-                news = game.news(image) if boss or seen is None else ""
+                news = game.news(image)
+                if not defeated and job.key in news:
+                    defeated = True
+                    if boss or seen is None:
+                        seen = now  # maybe our bees were faster than us
                 if "youdied" in news:
                     self.sprinkled = None
                     return "died" + health()
-                if not defeated and job.key in news:
-                    seen, defeated = now, True  # maybe our bees were faster than us
                 if seen is None and now - start > (25 if job.kind == "vicious" else 12):
                     return "not there"
                 if seen is not None and now - seen > 7 and (defeated or not boss):

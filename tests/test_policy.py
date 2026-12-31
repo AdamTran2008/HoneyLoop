@@ -273,3 +273,22 @@ def test_goes_back_when_too_far_from_the_middle():
     assert g.step([Detection("rare", .9, 1300, 560)], 1920, 1008) == ("d",)
     g.pos = (0.0, 0.0)
     assert g.step(beside, 1920, 1008) == ("d",)
+
+
+def test_a_neighbour_across_the_path_never_becomes_part_of_the_field():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import Ground
+
+    def view(near_edge=900):
+        image = np.full((900, 1600, 3), 235, np.uint8)  # snow
+        for polygon in ([(0, 380), (180, 380), (60, 640), (0, 640)],  # the neighbour, just as green
+                        [(620, 330), (1000, 330), (1330, near_edge), (330, near_edge)]):
+            cv2.fillPoly(image, [np.array(polygon)], (60, 150, 40))
+        return image
+    g = Ground(view())
+    row = g.field[9]
+    assert row[14:18].all() and not row[:4].any()
+    g.look(view(near_edge=560), (0.0, 0.0))  # at the front, where only a small part of it is left
+    assert g.here and not g.field[:, :4].any()
+    assert g.fence(("s", "a")) == ("a",)

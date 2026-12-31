@@ -721,3 +721,11 @@ def test_time_beside_a_field_says_nothing_about_it():
     e.stayed = True
     e.count_honey("dandelion", 1e6, 200)
     assert e.board.pace()["dandelion"] == 3e5
+
+
+def test_dying_after_a_kill_is_reported_as_such():
+    g = FakeGame(lambda g: [])
+    g.monsters = lambda image: [(1, 1, 1.0)]
+    g.news = lambda image: "mantis youdied"
+    e = engine(g, bees=41)
+    assert e.kill(JOBS["mantis"], "pinetree") == "died after defeating one"
