@@ -4,6 +4,7 @@ Respawning throws away pollen, so it is only allowed when we are lost or carryin
 """
 import re
 import time
+import traceback
 from dataclasses import replace
 
 from . import ants, hive, travel
@@ -65,6 +66,7 @@ class Engine:
         self.dark, self.sprinkled, self.used = 0, None, {}
         self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
+        self.slips = []  # when a mistake in the program happened
         self.stayed = True
         self.trouble, self.resting = {}, {}  # field -> when we died or got lost there; until when it rests
         for giver in GIVERS:  # who had no quest for us, also before a restart
@@ -1247,5 +1249,16 @@ class Engine:
                     if quick >= 5:
                         raise RuntimeError(f"{e} five times in a row, so I stopped trying")
                     self.recover(str(e))
+                except (ArithmeticError, LookupError, TypeError, ValueError, AttributeError) as e:
+                    # A mistake in this program. It must not end a whole night, but three in ten
+                    # minutes means that something is really broken.
+                    now = self.clock()
+                    self.slips = [t for t in self.slips if now - t < 600] + [now]
+                    where = traceback.extract_tb(e.__traceback__)[-1]
+                    self.log(f"Mistake in HoneyLoop: {type(e).__name__}: {e} ({where.name}, line {where.lineno})")
+                    if len(self.slips) >= 3:
+                        raise
+                    self.game.release()
+                    self.respawn("starting again from the hive after a mistake")
         finally:
             self.game.release()

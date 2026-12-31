@@ -130,7 +130,7 @@ class Ground:
             if fits:
                 used, whole = used + [p], more
         cut = path_in_front(image, whole > 0)
-        if cut is not None:
+        if cut is not None and whole[:max(cut, int(me[1]))].sum() >= 5:  # else all of it is in front of it
             whole[max(cut, int(me[1])):] = 0
         self.field = whole > 0
         rows, cols = np.nonzero(self.field)

@@ -825,3 +825,23 @@ def test_a_finished_quest_is_handed_in_after_a_full_backpack_too():
     e.read_quests()  # one reading can be wrong
     e.cycle(current)
     assert ("gtq", "polar") in went
+
+
+def test_one_mistake_in_the_program_does_not_end_the_night():
+    import pytest
+    g = FakeGame(lambda g: [])
+    g.present = lambda: True
+    e = engine(g, bees=41)
+    said, cycles = [], []
+    e.log = said.append
+    e.measure = lambda everything=False: None
+    e.check_slot = lambda: None
+    e.hop_due = lambda: None
+
+    def cycle(current):
+        cycles.append(1)
+        raise ValueError("cannot convert float NaN to integer")
+    e.cycle = cycle
+    with pytest.raises(ValueError):
+        e.run()
+    assert len(cycles) == 3 and sum("Mistake in HoneyLoop" in s for s in said) == 3 and e.respawns == 2

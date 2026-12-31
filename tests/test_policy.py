@@ -340,3 +340,18 @@ def test_a_narrow_path_in_front_ends_the_field():
     assert g.fence(("s", "a")) == ("a",)
     image[560:600, 300:900] = grass  # now it is only half a path, such as picked flowers
     assert Ground(image).field[13:].any()
+
+
+def test_a_path_above_all_of_the_field_is_no_reason_to_stop():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import Ground
+    image = np.full((900, 1600, 3), 235, np.uint8)
+    cv2.rectangle(image, (300, 330), (1300, 899), (60, 150, 40), -1)
+    g = Ground(image)
+    for top in range(430, 640, 10):  # we walk on until the path is behind us
+        moved = np.full((900, 1600, 3), 235, np.uint8)
+        cv2.rectangle(moved, (300, top), (1300, 899), (60, 150, 40), -1)
+        cv2.rectangle(moved, (300, top + 25), (1300, top + 60), (235, 235, 235), -1)
+        x, y = g.look(moved, (0.0, 0.0))
+        assert np.isfinite(x) and np.isfinite(y)
