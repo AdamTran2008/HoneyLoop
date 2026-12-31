@@ -149,12 +149,47 @@ def field_work(quests, account, blocked=()):
     return work
 
 
-def next_field(quests, account, current=None, default="sunflower", blocked=(), order=()):
+QUICK, HOPELESS = 15, 240  # minutes
+
+
+def minutes(goal, field, pace):
+    """How long this goal would still take there. `pace` is pollen a minute per field, as measured;
+    a field without a measurement is taken to be like the middle one. None if we can't tell."""
+    if not pace or goal.action != "collect" or goal.need <= goal.have or not _serves(goal.target, field):
+        return None
+    known = sorted(pace.values())
+    return (goal.need - goal.have) / max(pace.get(field, known[len(known) // 2]), 1)
+
+
+def worth_it(quests, account, blocked, pace):
+    """The same quests without the goals that would take hours, as long as other goals are left."""
+    places = [f for f in FIELD_BEES if reachable(f, account) and f not in blocked]
+
+    def hopeless(o):
+        times = [m for f in places if (m := minutes(o, f, pace)) is not None]
+        return key_of(o.target) != "any" and bool(times) and min(times) > HOPELESS
+    fewer = [replace(q, objectives=tuple(o for o in q.objectives if o.done or not hopeless(o)))
+             if q.state is State.ACTIVE else q for q in quests]
+    return fewer if field_work(fewer, account, blocked) else quests
+
+
+def next_field(quests, account, current=None, default="sunflower", blocked=(), order=(), pace=None):
     """Stay until everything this field can progress is done. Then the most important giver
-    (first in `order`) picks, and takes the field that helps the most quests at once."""
+    (first in `order`) picks, and takes the field that helps the most quests at once.
+    With `pace`, goals that are nearly done go first and those that take hours go last."""
+    quests = worth_it(quests, account, blocked, pace) if pace else quests
     work = field_work(quests, account, blocked)
-    if current and work[key_of(current)]:
-        return key_of(current)
+    current = current and key_of(current)
+    quick = {}
+    for f in work if pace else ():
+        times = [m for q in quests if q.state is State.ACTIVE for o in q.objectives
+                 if not o.done and key_of(o.target) != "any" and (m := minutes(o, f, pace)) is not None]
+        if times and min(times) <= QUICK:
+            quick[f] = min(times)
+    if quick:
+        return current if current in quick else min(quick, key=quick.get)
+    if work[current]:
+        return current
     for giver in order:
         mine = field_work([q for q in quests if q.giver == giver], account, blocked)
         if mine:

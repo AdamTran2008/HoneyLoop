@@ -644,3 +644,34 @@ def test_any_pollen_never_decides_the_field_while_another_goal_names_one():
     quests = [quest(State.ACTIVE, want("any"), want("stump"))]
     assert dict(field_work(quests, acct(41))) == {"stump": 1}
     assert next_field(quests, acct(41), current="blueflower") == "stump"
+
+
+def goal(field, have, need):
+    return Objective("collect", field, False, have, need)
+
+
+def test_nearly_done_goals_first_and_hopeless_ones_last():
+    from honeyloop.quests import next_field
+    black = quest(State.ACTIVE, goal("any", 0, 5e8), goal("stump", 4e6, 3e8))
+    brown = quest(State.ACTIVE, goal("dandelion", 23e6, 57e6), giver="brown")
+    polar = quest(State.ACTIVE, goal("sunflower", 53_000, 60_000), giver="polar")
+    pace, order = {"stump": 2e5, "strawberry": 2.9e6, "pinetree": 1.5e6}, ["black", "brown", "polar"]
+
+    def pick(quests, current=None, pace=pace):
+        return next_field(quests, acct(41), current, order=order, pace=pace)
+    assert pick([black, brown, polar], "stump") == "sunflower"  # seconds of work
+    assert pick([black, brown], "stump") == "dandelion"  # 1.5 M a minute is assumed: 23 minutes
+    spirit = quest(State.ACTIVE, goal("stump", 3e6, 2e7), giver="spirit")
+    assert pick([black, brown, spirit]) == "dandelion"  # 85 minutes for Spirit Bear, but Brown comes first
+    assert pick([black, spirit]) == "stump"
+    assert pick([black], "stump") == "stump"  # nothing better to do
+    assert pick([black, brown, polar], pace={}) == "stump"  # nothing measured: the order decides
+
+
+def test_learns_how_fast_a_field_gives_pollen():
+    e = engine(FakeGame(lambda g: []), bees=41)
+    before = [quest(State.ACTIVE, goal("stump", 4e6, 3e8))]
+    e.quests = [quest(State.ACTIVE, goal("stump", 4.8e6, 3e8))]
+    e.count_pollen("stump", before, 240)
+    e.count_pollen("rose", before, 240)
+    assert e.board.pace() == {"stump": 2e5}

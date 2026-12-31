@@ -10,7 +10,7 @@ from . import ants, hive, travel
 from .ground import Ground
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer, keys_for
-from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short, with_forgotten
+from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short, with_forgotten, worth_it
 from .questlog import Referee
 from .server import Lost, others
 from .stats import Watch
@@ -866,11 +866,17 @@ class Engine:
                 if questing and self.quests_due():
                     game.release()
                     held = ()
+                    counted, since = self.quests, max(self.quests_at or 0, start)
                     self.read_quests([q.giver for q in self.quests if q.state is State.ACTIVE])
+                    self.count_pollen(field, counted, self.quests_at - since)
                     last = rose = self.clock()
                     if any(q.state is State.UNREADABLE for q in self.quests):
                         continue  # don't abandon a field because of a bad reading
                     if not field_work(self.quests, self.account, self.blocked)[field]:
+                        return "done"
+                    if field != self.wish and (pace := self.pace()) and not field_work(
+                            worth_it(self.quests, self.account, self.blocked, pace), self.account, self.blocked)[field]:
+                        self.log(f"{field}: these goals would take hours here, so others go first")
                         return "done"
                 if not questing and self.field_time + spent > minutes * 60:
                     return "time"
@@ -1068,6 +1074,18 @@ class Engine:
         self.log(f"{travel.title(field)}: {short(after - before)} honey in {seconds / 60:.0f} min, "
                  f"{short((after - before) / seconds * 60)} a minute")
 
+    def count_pollen(self, field, before, seconds):
+        """How much a goal for this very field grew since the last look at it in this field."""
+        old = {(q.giver, q.title, o.target): o.have for q in before for o in q.objectives if o.need}
+        grown = [o.have - old[q.giver, q.title, o.target] for q in self.quests for o in q.objectives
+                 if o.action == "collect" and o.target == field and not o.done and o.need
+                 and (q.giver, q.title, o.target) in old]
+        if seconds >= 60 and grown and 0 <= max(grown) < 1e9:
+            self.board.gather(field, max(grown), seconds)
+
+    def pace(self):
+        return self.board.pace() if self.cfg["quests"]["smart"] else {}
+
     def why(self, field):
         return "You picked this field." if field == self.wish else reason(self.quests, field)
 
@@ -1081,7 +1099,7 @@ class Engine:
             if field_work(self.quests, self.account, self.blocked)[self.boosted[0]]:
                 return self.boosted[0]
         return next_field(self.quests, self.account, current, self.default_field()[0], self.blocked,
-                          self.cfg["quests"]["givers"])
+                          self.cfg["quests"]["givers"], self.pace())
 
     # --- alt accounts and other servers -----------------------------------------------
     def alt_field(self):

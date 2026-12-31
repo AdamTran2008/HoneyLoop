@@ -142,12 +142,14 @@ class Board:
         self.cfg, self.file, self.now = cfg, Path(file) if file else None, now
         self.done, self.planted, self.searched = {}, {}, []
         self.earned = {}       # field -> [honey, seconds] measured there
+        self.gathered = {}     # the same for pollen, as counted by quests
         self.misses = {}       # failures in a row this session
         try:
             saved = json.loads(self.file.read_text("utf-8")) if self.file else {}
             self.done = {k: float(v) for k, v in saved.get("done", {}).items()}
             self.planted = dict(saved.get("planted", {}))
             self.earned = {k: [float(h), float(s)] for k, (h, s) in saved.get("earned", {}).items()}
+            self.gathered = {k: [float(h), float(s)] for k, (h, s) in saved.get("gathered", {}).items()}
             self.searched = [str(s) for s in saved.get("searched", [])]
         except (OSError, ValueError, AttributeError):
             pass
@@ -156,6 +158,7 @@ class Board:
         if self.file:
             temp = self.file.with_suffix(".tmp")
             temp.write_text(json.dumps({"done": self.done, "planted": self.planted, "earned": self.earned,
+                                        "gathered": self.gathered,
                                         "searched": self.searched}, indent=1), "utf-8")
             temp.replace(self.file)
 
@@ -163,10 +166,21 @@ class Board:
     KEEP = 3 * HOUR  # of measuring; older trips count for less, because your hive improves
 
     def earn(self, field, honey, seconds):
-        h, s = self.earned.get(field, (0.0, 0.0))
+        self._add(self.earned, field, honey, seconds)
+
+    def gather(self, field, pollen, seconds):
+        self._add(self.gathered, field, pollen, seconds)
+
+    def _add(self, book, field, amount, seconds):
+        h, s = book.get(field, (0.0, 0.0))
         share = min(1.0, max(0.0, self.KEEP - seconds) / s) if s else 0.0
-        self.earned[field] = [h * share + honey, s * share + seconds]
+        book[field] = [h * share + amount, s * share + seconds]
         self.save()
+
+    def pace(self):
+        """Pollen a minute per field. Honey is close to it where no quest has counted pollen yet."""
+        return {f: a / s * 60 for book in (self.earned, self.gathered)
+                for f, (a, s) in book.items() if s >= 120}
 
     def rate(self, field):
         """Honey a minute there, or None before two minutes were measured."""
