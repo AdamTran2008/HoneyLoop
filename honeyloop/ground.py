@@ -103,10 +103,15 @@ class Ground:
             self.dark = dark
         elif dark is not None and dark != self.dark:  # night fell, or it got light again
             self.dark, self.relearn = dark, 25
-        a, b = (merged(soft), merged(self.mix)) if self.relearn else (soft, self.mix)
-        same = (np.minimum(a, b).sum(axis=2) > SAME * b.sum()).astype(np.uint8)
-        same[:3] = 0  # honey, pollen and menus
-        n, label, info, _ = cv2.connectedComponentsWithStats(same, connectivity=4)
+        least = (0.03 if self.home is None or self.outside < 2 else 0.014) * ROWS * COLS
+        for mix in (self.mix, self.first):  # glowing things can have spoilt what we learned
+            a, b = (merged(soft), merged(mix)) if self.relearn else (soft, mix)
+            same = (np.minimum(a, b).sum(axis=2) > SAME * b.sum()).astype(np.uint8)
+            same[:3] = 0  # honey, pollen and menus
+            n, label, info, _ = cv2.connectedComponentsWithStats(same, connectivity=4)
+            if info[1:, cv2.CC_STAT_AREA].max(initial=0) >= least:
+                self.mix = mix
+                break
         h, w = self.size
         area = info[:, cv2.CC_STAT_AREA]
         block, stud = np.array((w / COLS, h / ROWS)), np.array(STUD) * h
@@ -117,7 +122,7 @@ class Ground:
         if pos[1] < -4:  # past the middle, so what is only above us isn't it, such as the green shop
             parts = [p for p in parts if p[:, 1].max() >= me[1] - 1]
         # From further away it looks smaller.
-        if not parts or max(map(len, parts)) < (0.03 if self.home is None or self.outside < 2 else 0.014) * same.size:
+        if not parts or max(map(len, parts)) < least:
             self.field, self.here = None, False
             self.outside += 1
             return pos

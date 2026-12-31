@@ -396,3 +396,23 @@ def test_slides_along_a_fence_between_us_and_the_field():
     assert along((20.0, -200.0), 30) == ("w", "a") and along((20.0, -200.0), 60) == ("w", "d")
     assert all(set(along(w, n)) in [set(o) for o in OCTANTS]
                for w in ((300, 0), (-300, 0), (0, 300), (0, -300)) for n in (5, 30, 60))
+
+
+def test_finds_the_field_again_after_glowing_things_spoilt_its_colours():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import Ground
+    image = np.full((900, 1600, 3), 235, np.uint8)
+    cv2.rectangle(image, (300, 330), (1300, 899), (60, 150, 40), -1)
+    g = Ground(image)
+    g.mix = np.roll(g.mix, 5)  # purple, from a boost that shone on the grass for a while
+    g.look(image, (0.0, 0.0))
+    assert g.here and not g.blind and np.allclose(g.mix, g.first, atol=0.1)
+
+
+def test_comes_back_slantwise():
+    g = Gatherer({"leash_studs": 20.0}, {})
+    g.came_back(("w", "a"))
+    assert g.pos[0] > 9 and g.pos[1] > 9 and g.homing  # at the near right corner
+    g.came_back(("d",))
+    assert g.pos == (-14.0, 0.0)

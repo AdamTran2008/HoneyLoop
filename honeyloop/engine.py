@@ -848,7 +848,7 @@ class Engine:
                         self.log(f"This is {travel.title(other)}, stepping back into {travel.title(field)}")
                         if not self.step_back(*way):
                             return "strayed"
-                        g.came_back(way[0])
+                        g.came_back(tuple(way[0]))
                         referee.others, asked, held = [], self.clock() + 6, ()  # it keeps what it has seen
                         last = rose = self.clock()
                         continue
@@ -930,7 +930,7 @@ class Engine:
         game = self.game
         try:
             if tiles:
-                game.hold({way})
+                game.hold(set(way))
                 game.travel(tiles)
                 return True
             for aside, tiles in (("", 0), ("d", 5), ("a", 10), ("a", 5)):  # round a planter

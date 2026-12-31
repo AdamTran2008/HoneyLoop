@@ -87,9 +87,9 @@ class Gatherer:
         else:
             self.path = self.path[-150:] + [[keys, studs]]
 
-    def came_back(self, key):
-        """We stepped back over the edge of our field with this key, so we are just inside it."""
-        x, y = VECTOR[key]
+    def came_back(self, keys):
+        """We stepped back over the edge of our field with these keys, so we are just inside it."""
+        x, y = direction(keys)
         self.pos, self.path, self.target = (-14.0 * x, -14.0 * y), [], None
         self.returning, self.homing = False, True
         if self.ground and self.ground.mix is not None:  # it may have got used to the other field
