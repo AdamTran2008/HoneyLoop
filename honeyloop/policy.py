@@ -111,7 +111,10 @@ class Gatherer:
 
     def _step(self, detections, width, height):
         back = self.ground and self.ground.way_back()
-        if back:
+        # Going there for 8 seconds (5 looks each) didn't bring us into it, so it is something else,
+        # such as the green shop. Then our own steps are the better guide.
+        wrong = self.returning and self.path and self.ground and self.ground.outside > 40
+        if back and not wrong:
             self.target = None
             return keys_for(*back)
         if self.returning and self.path:

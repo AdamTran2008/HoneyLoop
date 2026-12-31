@@ -374,3 +374,15 @@ def test_never_stands_still_at_the_edge_because_of_the_fence():
     before = g.clock
     g.moved((), 0.5, 0)
     assert g.clock == before + 0.5 and g.pos == (0.0, 0.0)  # time goes by, so it gives up on a token
+
+
+def test_retraces_its_steps_when_what_it_sees_is_not_the_field():
+    from types import SimpleNamespace
+    g = Gatherer({"leash_studs": 20.0}, {})
+    g.ground = SimpleNamespace(way_back=lambda: (100.0, 0.0), outside=10, blind=False)
+    g.path, g.returning = [[("s",), 20.0]], True
+    assert g._step([], 1600, 900) == ("d",)  # towards the field we see
+    g.ground.outside = 41
+    assert g._step([], 1600, 900) == ("w",)  # that didn't help: back the way we came
+    g.returning = False
+    assert g._step([], 1600, 900) == ("d",)

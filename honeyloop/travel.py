@@ -129,7 +129,7 @@ OVER_THE_FENCE = [["walk", 2, ["s"]], ["down", "w"], ["travel", 1], ["tap", "spa
                   ["up", "w"], ["walk", 1.5, ["s"]], ["walk", 35, ["d"]], ["walk", 2.7, ["s"]]]
 # Fields that lie next to each other: (ours, where we are) -> the key that leads back while farming,
 # and how many tiles; None = until the snow path between them lies behind us.
-BACK = {("pumpkin", "cactus"): ("w", None), ("cactus", "pumpkin"): ("s", 9), ("dandelion", "mushroom"): ("d", 11),
+BACK = {("pumpkin", "cactus"): ("w", None), ("cactus", "pumpkin"): ("s", 9), ("dandelion", "mushroom"): ("d", 18),
         ("dandelion", "sunflower"): ("w", 14), ("pinetree", "pumpkin"): ("a", 9), ("pumpkin", "pinetree"): ("d", 9)}
 SHAKY = {("gtb", "red"), ("gtc", "strawberrydis")}
 
