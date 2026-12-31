@@ -240,7 +240,7 @@ def test_drifting_out_of_the_field_resets_instead_of_wandering():
     e = engine(g)
     assert e.cycle(None) == "sunflower" and g.respawns == 1 and g.time < 80
     e.cycle("sunflower")
-    assert g.respawns == 1 and not e.blocked
+    assert g.respawns == 1 and e.blocked <= {"mountaintop"}
 
 
 def test_slipping_out_of_the_field_walks_back_without_losing_pollen():

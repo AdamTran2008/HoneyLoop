@@ -56,7 +56,7 @@ def test_a_cannon_route_that_fails_is_walked_next_time():
     e.use_stats()
     g.find_cannon = lambda: False
     assert e.cycle(None) is None
-    assert ("gtf", "pineapple") in e.avoid and not e.blocked
+    assert ("gtf", "pineapple") in e.avoid and "pineapple" not in e.blocked
     e.cycle(None)
     assert g.visits == ["pineapple"]
 
@@ -897,3 +897,36 @@ def test_every_neighbouring_field_has_a_way_back():
     g = FakeGame(lambda g: [])
     g.hold, g.travel = lambda keys: held.append("".join(keys)), held.append
     assert engine(g, bees=41).step_back("w", 14) and held == ["w", 14, ""]
+
+
+def test_keeps_away_from_mountain_top_while_mondo_chick_is_there():
+    e = engine(FakeGame(lambda g: []), bees=41)
+    e.cfg["jobs"]["on"] = []
+    hour = 500_000 * 3600
+    for minute, away in ((30, 0), (55, 25), (0, 20), (11, 9), (21, 0)):
+        e.blocked, e.resting = set(), {}
+        e.board.now = lambda minute=minute: hour + minute * 60
+        e.mind_mondo()
+        assert ("mountaintop" in e.blocked) == bool(away)
+        if away:
+            assert abs(e.resting["mountaintop"] - e.clock() - away * 60) < 5
+    e.blocked, e.wish = set(), "mountaintop"  # you picked it yourself
+    e.board.now = lambda: hour
+    e.mind_mondo()
+    assert not e.blocked
+
+
+def test_a_field_we_keep_falling_out_of_gets_a_rest():
+    def runs(field, other):
+        g = FakeGame(lambda g: [quest(State.ACTIVE, want(field))])
+        e = engine(g, bees=41)
+        e.account = acct(41)
+        e.go = lambda kind, place: None
+
+        def farm(place, minutes):
+            e.strayed = other
+            return "strayed"
+        e.farm = farm
+        return [e.cycle(field), e.cycle(field)], field in e.blocked
+    assert runs("clover", "dandelion") == (["clover", None], True)
+    assert runs("pumpkin", "cactus") == (["pumpkin", "pumpkin"], False)  # there we can step back

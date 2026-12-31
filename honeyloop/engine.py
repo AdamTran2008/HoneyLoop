@@ -1070,6 +1070,7 @@ class Engine:
         for f in [f for f, until in self.resting.items() if self.trip > until]:
             del self.resting[f]
             self.blocked.discard(f)
+        self.mind_mondo()
         if current is None and not alt:
             self.visit_givers()
             self.visit_for_event()
@@ -1114,7 +1115,9 @@ class Engine:
             self.sprinkled = None
             self.go_home(self.strayed)
             self.convert()
-            return field
+            # Without a way back it is a ledge that we fall off, and that costs a whole trip.
+            ledge = (field, self.strayed) not in travel.BACK
+            return None if ledge and self.give_rest(field) else field
         if ended == "died":
             self.after_dying()
             self.convert()
@@ -1142,6 +1145,16 @@ class Engine:
             self.game.wait(1)
         if not (self.game.at_hive() and self.game.face_hives()):
             self.respawn("we died")
+
+    def mind_mondo(self):
+        """Mondo Chick comes to Mountain Top at every full hour and knocks us out. Stay away from ten
+        minutes before until twenty minutes after, unless you want to be there."""
+        top, minute = "mountaintop", self.board.now() % HOUR / MIN
+        wanted = self.wish == top or key_of(self.default_field()[0]) == top or "mondo" in self.cfg["jobs"]["on"]
+        if 20 <= minute < 50 or wanted or top in self.blocked:
+            return
+        self.blocked.add(top)
+        self.resting[top] = self.clock() + (20 - minute) % 60 * MIN
 
     def give_rest(self, field):
         """Dying or getting lost twice in half an hour: something there is too strong for us, like

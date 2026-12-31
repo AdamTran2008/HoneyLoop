@@ -382,7 +382,17 @@ def test_retraces_its_steps_when_what_it_sees_is_not_the_field():
     g.ground = SimpleNamespace(way_back=lambda: (100.0, 0.0), outside=10, blind=False)
     g.path, g.returning = [[("s",), 20.0]], True
     assert g._step([], 1600, 900) == ("d",)  # towards the field we see
-    g.ground.outside = 41
+    g.ground.outside = 81
     assert g._step([], 1600, 900) == ("w",)  # that didn't help: back the way we came
     g.returning = False
-    assert g._step([], 1600, 900) == ("d",)
+    assert g._step([], 1600, 900) == ("w", "d")  # still towards it, along a fence perhaps
+
+
+def test_slides_along_a_fence_between_us_and_the_field():
+    from honeyloop.policy import OCTANTS, along
+    left = (-300.0, 40.0)
+    assert along(left, 10) == ("a",)
+    assert along(left, 30) == ("s", "a") and along(left, 60) == ("w", "a")
+    assert along((20.0, -200.0), 30) == ("w", "a") and along((20.0, -200.0), 60) == ("w", "d")
+    assert all(set(along(w, n)) in [set(o) for o in OCTANTS]
+               for w in ((300, 0), (-300, 0), (0, 300), (0, -300)) for n in (5, 30, 60))

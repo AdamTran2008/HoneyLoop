@@ -24,6 +24,19 @@ def keys_for(dx, dy):
     return OCTANTS[round(math.atan2(dy, dx) / (math.pi / 4)) % 8]
 
 
+def along(way, looks):
+    """The keys to a field we see beside us, after so many looks (5 a second) outside of it. If
+    walking straight doesn't get us there, a fence is in between: walking slantwise we slide along
+    it to its end, first towards the camera, then away from it."""
+    if looks <= 20:
+        return keys_for(*way)
+    dx, dy = way
+    first = looks <= 50
+    if abs(dx) >= abs(dy):
+        return ("s" if first else "w", "d" if dx > 0 else "a")
+    return ("s" if dy > 0 else "w", "a" if first else "d")
+
+
 def direction(keys):
     x = sum(VECTOR[k][0] for k in keys)
     y = sum(VECTOR[k][1] for k in keys)
@@ -111,12 +124,12 @@ class Gatherer:
 
     def _step(self, detections, width, height):
         back = self.ground and self.ground.way_back()
-        # Going there for 8 seconds (5 looks each) didn't bring us into it, so it is something else,
+        # Going there for 16 seconds (5 looks each) didn't bring us into it, so it is something else,
         # such as the green shop. Then our own steps are the better guide.
-        wrong = self.returning and self.path and self.ground and self.ground.outside > 40
+        wrong = self.returning and self.path and self.ground and self.ground.outside > 80
         if back and not wrong:
             self.target = None
-            return keys_for(*back)
+            return along(back, self.ground.outside)
         if self.returning and self.path:
             self.target = None
             return tuple(OPPOSITE[k] for k in self.path[-1][0])
