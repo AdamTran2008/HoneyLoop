@@ -964,5 +964,34 @@ def test_looks_at_the_quests_sooner_when_a_goal_is_nearly_done():
     e.quests = [quest(State.ACTIVE, goal("rose", 0, 60_000), giver="polar")]
     now[0] += 45
     assert e.quests_due("rose") and not e.quests_due() and not e.quests_due("cactus")
+    assert not e.quests_due("rose", since=1010.0)  # we only just came: a bug could be waiting
     e.quests = [quest(State.ACTIVE, goal("rose", 0, 3e7), giver="polar")]
     assert not e.quests_due("rose")
+
+
+def test_notices_that_it_died_while_reading_the_quests():
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("pumpkin"))])
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    e.read_quests()
+    g.field = "pumpkin"
+    read = e.read_quests
+
+    def killed(names=None):
+        read(names)
+        g.home = True  # a Werewolf got us, and the message is gone by now
+    e.read_quests = killed
+    e.quests_at = e.clock() - 9999
+    assert e.farm("pumpkin", 10) == "died"
+
+
+def test_a_boost_that_is_nearly_over_no_longer_picks_the_field():
+    e = engine(FakeGame(lambda g: []), bees=41)
+    e.account = acct(41)
+    e.quests = [quest(State.ACTIVE, want("pinetree"), want("blue"))]
+    now = [1000.0]
+    e.clock = lambda: now[0]
+    e.boosted = ("blueflower", now[0] + 15 * 60)
+    assert e.next_field(None) == "blueflower"
+    now[0] += 11 * 60
+    assert e.next_field(None) == "pinetree" and e.boosted is None

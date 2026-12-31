@@ -858,7 +858,7 @@ class Engine:
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now
                     g.returning = False
-                elif now - rose > 2 and "youdied" in game.news(image):
+                elif now - rose > 2 and ("youdied" in game.news(image) or game.at_hive()):
                     return "died"
                 elif gathered and now - rose > self.RETRACE_AFTER:
                     if not g.returning:
@@ -895,7 +895,7 @@ class Engine:
                         return "errands"
                 if now - rose > self.IDLE_LIMIT and bag is not None:
                     return "drifted" if gathered else "not_a_field"
-                if questing and self.quests_due(field):
+                if questing and self.quests_due(field, start):
                     game.release()
                     held = ()
                     counted, since = self.quests, max(self.quests_at or 0, start)
@@ -903,6 +903,8 @@ class Engine:
                     if self.stayed:
                         self.count_pollen(field, counted, self.quests_at - since)
                     last = rose = self.clock()
+                    if game.at_hive():
+                        return "died"  # while we stood still and read
                     if any(q.state is State.UNREADABLE for q in self.quests):
                         continue  # don't abandon a field because of a bad reading
                     if not field_work(self.quests, self.account, self.blocked)[field]:
@@ -968,13 +970,16 @@ class Engine:
                 self.used[slot] = now
                 self.game.tap(str(slot))
 
-    def quests_due(self, field=None):
-        """In a field: sooner if one of its goals needs less time than that."""
+    def quests_due(self, field=None, since=0.0):
+        """In a field, where we are `since` then: sooner if one of its goals needs less time than
+        that. Reading means standing still, so not right after we came: a bug could be waiting."""
         every = self.cfg["quests"]["check_minutes"] * 60
         if field and (pace := self.pace()):
             left = [m for q in self.quests if q.state is State.ACTIVE for o in q.objectives
                     if not o.done and o.target != "any" and (m := minutes_left(o, field, pace)) is not None]
-            every = min([every] + [max(40, m * 66) for m in left])  # a bit later than expected
+            soon = min([max(40, m * 66) for m in left], default=every)  # a bit later than expected
+            if soon < every and self.quests_at is not None:
+                return self.clock() - max(self.quests_at, since) > soon
         return self.quests_at is None or self.clock() - self.quests_at > every
 
     def convert(self):
@@ -1206,7 +1211,7 @@ class Engine:
         """The field you picked, then one that was just boosted if a quest needs it."""
         if self.wish and self.wish not in self.blocked and travel.reachable(self.wish, self.account):
             return self.wish
-        if self.boosted and self.clock() > self.boosted[1]:
+        if self.boosted and self.clock() > self.boosted[1] - 5 * MIN:  # else it ends soon after we come
             self.boosted = None
         if current is None and self.boosted and self.boosted[0] not in self.blocked:
             if field_work(self.quests, self.account, self.blocked)[self.boosted[0]]:
