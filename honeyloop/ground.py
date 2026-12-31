@@ -224,6 +224,11 @@ class Ground:
         return tuple(k for k in keys if k == "w" or self.field[min(ROWS - 1, max(0, r + steps[k][0])),
                                                    min(COLS - 1, max(0, c + steps[k][1]))])
 
+    def inwards(self):
+        """The keys that lead to the middle of the field as we see it."""
+        dx, dy = self.middle[0] - PLAYER[0] * self.size[1], self.middle[1] - PLAYER[1] * self.size[0]
+        return tuple(k for k, far in (("d", dx), ("a", -dx), ("s", dy), ("w", -dy)) if far > 0.03 * self.size[0])
+
     @property
     def blind(self):
         """We knew the field, but can't see it now: fog, or something large in front of us."""

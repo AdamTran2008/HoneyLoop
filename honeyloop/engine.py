@@ -815,8 +815,7 @@ class Engine:
                 image = game.frame()
                 found = self.detector(image) if self.detector else []
                 now = self.clock()
-                if held:
-                    g.moved(held, min(now - last, self.SLOW), game.pace())
+                g.moved(held, min(now - last, self.SLOW), game.pace() if held else 0)
                 last = now
                 if now - seen > 0.2:
                     seen = now

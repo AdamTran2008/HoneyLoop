@@ -53,6 +53,10 @@ class Gatherer:
 
     def moved(self, keys, dt, speed):
         """speed is in studs per second and must include haste, or we drift out of the field."""
+        if not keys:  # standing still: only time goes by
+            self.clock += dt
+            self.chasing += dt
+            return
         x, y = direction(keys)
         self.pos = (self.pos[0] + x * dt * speed, self.pos[1] + y * dt * speed)
         self.clock += dt
@@ -91,7 +95,11 @@ class Gatherer:
         """Return the keys to hold right now. Off the field any way back is fine, but on it we
         never step over the edge: some fields end at a ledge that is too high to climb again."""
         keys = self._step(detections, width, height)
-        return self.ground.fence(keys) if self.ground and not self.returning else keys
+        if not keys or not self.ground or self.returning:
+            return keys
+        # At the edge every step but one can be closed. Standing there until the token is gone
+        # takes minutes, so go to the middle instead; and forwards is never closed.
+        return self.ground.fence(keys) or self.ground.fence(self.ground.inwards()) or ("w",)
 
     def _step(self, detections, width, height):
         back = self.ground and self.ground.way_back()

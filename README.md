@@ -179,8 +179,8 @@ it hasn't been seen working in the real game yet.
 | Goo quests, with gumdrops from a hotbar slot you choose | built |
 | Using boosters, clocks and dispensers because a quest asks for it | built |
 | Honey a minute measured for each field | built |
-| Beesmas machines: Stockings, Feast, Gingerbread House, Snow Machine, Candles, Samovar, Lid Art | all seven routes and noticing that one is locked: live; using one is built |
-| Event quests: asking for them once a day and handing them in | built |
+| Beesmas machines: Stockings, Feast, Gingerbread House, Snow Machine, Candles, Samovar, Lid Art | all seven routes: live; the Gingerbread House used live, the others are still locked on the test account |
+| Event quests: asking for them once a day and handing them in | live |
 | Robo Bear Challenge, blooms | not built |
 
 ## Tests

@@ -355,3 +355,22 @@ def test_a_path_above_all_of_the_field_is_no_reason_to_stop():
         cv2.rectangle(moved, (300, top + 25), (1300, top + 60), (235, 235, 235), -1)
         x, y = g.look(moved, (0.0, 0.0))
         assert np.isfinite(x) and np.isfinite(y)
+
+
+def test_never_stands_still_at_the_edge_because_of_the_fence():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import Ground
+    image = np.full((900, 1600, 3), 235, np.uint8)
+    cv2.rectangle(image, (300, 330), (1300, 470), (60, 150, 40), -1)  # we stand right in front of it
+    g = Gatherer({"leash_studs": 20.0}, {})
+    g.ground = Ground(np.full((900, 1600, 3), (60, 150, 40), np.uint8))
+    for _ in range(3):
+        g.ground.look(image, (0.0, 0.0))
+    g.ground.here, g.ground.outside = True, 0
+    for keys in (("a",), ("d",), ("s",), ("s", "d")):
+        g._step = lambda *a, keys=keys: keys
+        assert "w" in g.step([], 1600, 900)
+    before = g.clock
+    g.moved((), 0.5, 0)
+    assert g.clock == before + 0.5 and g.pos == (0.0, 0.0)  # time goes by, so it gives up on a token
