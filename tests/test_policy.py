@@ -325,3 +325,18 @@ def test_the_sides_of_the_field_tell_how_far_we_moved_sideways():
     assert 7 < x < 13
     assert g.look(view(hidden=True), (4.0, 0.0))[0] == 4.0  # half of it hidden says nothing
     assert g.look(view(moved=0), (40.0, 0.0))[0] == 40.0  # nobody jumps that far: maybe a neighbour
+
+
+def test_a_narrow_path_in_front_ends_the_field():
+    import cv2
+    import numpy as np
+    from honeyloop.ground import Ground
+    image = np.full((900, 1600, 3), 235, np.uint8)  # snow
+    grass = (60, 150, 40)
+    cv2.rectangle(image, (300, 330), (1300, 560), grass, -1)  # our field
+    cv2.rectangle(image, (300, 600), (1300, 899), grass, -1)  # another one, across a narrow path
+    g = Ground(image)
+    assert g.here and g.field[7:10, 10:22].all() and not g.field[13:].any()
+    assert g.fence(("s", "a")) == ("a",)
+    image[560:600, 300:900] = grass  # now it is only half a path, such as picked flowers
+    assert Ground(image).field[13:].any()

@@ -33,6 +33,22 @@ def mixes(image):
     return out.reshape(ROWS, COLS, n)[:, :, 1:]
 
 
+def path_in_front(image, field):
+    """The row of blocks where a path runs across the whole width of the field in front of us, or
+    None. Such a path is narrower than a block, so in the blocks it hardly shows."""
+    small = cv2.resize(image, (COLS * 12, ROWS * 12), interpolation=cv2.INTER_AREA)
+    colourful = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)[..., 1] >= 45
+    wide = np.repeat(np.repeat(field, 12, axis=0), 12, axis=1)
+    first, run = int(PLAYER[1] * ROWS * 12) - 14, 0  # we can be standing on its edge
+    share = [colourful[y][wide[y]].mean() if wide[y].sum() > 60 else 1.0 for y in range(first, ROWS * 12)]
+    for n, s in enumerate(share):
+        run = run + 1 if s < 0.25 else 0
+        # Grass before and behind it. A bright flash or a cloud has no such sharp edges.
+        if run >= 4 and max(share[max(0, n - 16):n], default=0) > 0.6 and max(share[n:n + 16]) > 0.6:
+            return (first + n - run + 1) // 12
+    return None
+
+
 def merged(m):
     """The same mixes without telling strong from very strong colour, which differs at night."""
     parts = m.reshape(*m.shape[:-1], SATS - 1, HUES)
@@ -113,6 +129,9 @@ class Ground:
                 fits = more.sum() <= 1.15 * self.full and not (large and self.too_wide(more))
             if fits:
                 used, whole = used + [p], more
+        cut = path_in_front(image, whole > 0)
+        if cut is not None:
+            whole[max(cut, int(me[1])):] = 0
         self.field = whole > 0
         rows, cols = np.nonzero(self.field)
         self.middle = np.array((cols.mean() + 0.5, rows.mean() + 0.5)) * block
