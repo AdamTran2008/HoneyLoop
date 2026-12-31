@@ -103,8 +103,15 @@ def _plan(kind, place, account):
 # The opening is right before it, beside the big gift. That can hold us up, so walk on to the hives.
 CHANGED = {("wf", "rose"): {6: ["walk", 6.7, ["a"]], 10: ["walk", 22, ["w"]]}}
 
+# Whole routes of our own. Dandelion: Natro's follows the fence and got caught on what stands there.
+# This is the way from the hive to the field backwards, and on to the wall behind the hives.
+OWN = {("wf", "dandelion"): [["tap", "rotright", 2], ["walk", 14, ["d"]], ["walk", 41, ["w", "d"]],
+                             ["walk", 12, ["w"]], ["walk", 1.5, ["s"]], ["walk", 35, ["d"]], ["walk", 2.7, ["s"]]]}
+
 
 def plan(kind, place, account):
+    if own := OWN.get((kind, key_of(place))):
+        return [list(step) for step in own]
     steps = _plan(kind, place, account)
     for n, step in CHANGED.get((kind, key_of(place)), {}).items():
         steps[n] = step

@@ -930,3 +930,12 @@ def test_a_field_we_keep_falling_out_of_gets_a_rest():
         return [e.cycle(field), e.cycle(field)], field in e.blocked
     assert runs("clover", "dandelion") == (["clover", None], True)
     assert runs("pumpkin", "cactus") == (["pumpkin", "pumpkin"], False)  # there we can step back
+
+
+def test_the_way_home_from_dandelion_is_our_own():
+    from honeyloop import travel
+    steps = travel.plan("wf", "dandelion", acct(41))
+    assert steps[1:3] == [["walk", 14, ["d"]], ["walk", 41, ["w", "d"]]]  # the way there, backwards
+    steps[1][1] = 99
+    assert travel.plan("wf", "Dandelion", acct(41))[1][1] == 14  # nobody can change it by accident
+    assert travel.plan("gtf", "dandelion", acct(41))[2] == ["walk", 39.0, ["s", "a"]]
