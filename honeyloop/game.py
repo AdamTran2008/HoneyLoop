@@ -854,9 +854,20 @@ class Game:
         other prompt could cost 25 million honey."""
         if not self.prompts(name) and not self.seek(name):
             return False
-        self.tap("e")
-        self.wait(2)
-        return self.end_talk()
+        for _ in range(3):  # the game can miss the key, so make sure that a conversation opens
+            self.tap("e")
+            for _ in range(6):
+                self.wait(0.5)
+                if self.talking():
+                    return self.end_talk()
+            if not self.prompts(name):
+                return False
+        return False
+
+    def talking(self):
+        image = self.frame()
+        h, w = image.shape[:2]
+        return vision.find(image[2 * h // 3:, w // 2 - 50:w // 2 + 50], "bm_dialog", 10) is not None
 
     def end_talk(self):
         """Click through an open conversation. We can't walk or respawn while one is open."""

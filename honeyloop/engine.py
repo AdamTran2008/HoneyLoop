@@ -11,7 +11,7 @@ from . import ants, hive, travel
 from .ground import Ground, path_is_behind
 from .jobs import BOOSTS, HOPS, HOUR, JOBS, MIN, Board, Task
 from .policy import Gatherer, keys_for
-from .quests import GIVERS, GiverPolicy, State, field_work, needs_goo, next_field, reason, short, with_forgotten, worth_it
+from .quests import GIVERS, GiverPolicy, State, field_work, minutes as minutes_left, needs_goo, next_field, reason, short, with_forgotten, worth_it
 from .questlog import Referee
 from .server import Lost, others
 from .stats import Watch
@@ -895,7 +895,7 @@ class Engine:
                         return "errands"
                 if now - rose > self.IDLE_LIMIT and bag is not None:
                     return "drifted" if gathered else "not_a_field"
-                if questing and self.quests_due():
+                if questing and self.quests_due(field):
                     game.release()
                     held = ()
                     counted, since = self.quests, max(self.quests_at or 0, start)
@@ -968,8 +968,13 @@ class Engine:
                 self.used[slot] = now
                 self.game.tap(str(slot))
 
-    def quests_due(self):
+    def quests_due(self, field=None):
+        """In a field: sooner if one of its goals needs less time than that."""
         every = self.cfg["quests"]["check_minutes"] * 60
+        if field and (pace := self.pace()):
+            left = [m for q in self.quests if q.state is State.ACTIVE for o in q.objectives
+                    if not o.done and o.target != "any" and (m := minutes_left(o, field, pace)) is not None]
+            every = min([every] + [max(40, m * 66) for m in left])  # a bit later than expected
         return self.quests_at is None or self.clock() - self.quests_at > every
 
     def convert(self):

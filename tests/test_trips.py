@@ -268,7 +268,8 @@ def test_only_presses_e_when_the_prompt_names_her(monkeypatch):
     assert g.talk("spirit") is False and not pressed
     says[0] = "talk to spirit bear"
     g.frame = lambda: np.zeros((1008, 1920, 3), np.uint8)
-    monkeypatch.setattr("honeyloop.game.vision.find", lambda *a: None)
+    shown = [(5, 5)]  # the conversation opens, and one look later it is over
+    monkeypatch.setattr("honeyloop.game.vision.find", lambda *a: shown.pop() if shown else None)
     assert g.talk("spirit") and pressed == ["e"]
 
 
@@ -939,3 +940,29 @@ def test_the_way_home_from_dandelion_is_our_own():
     steps[1][1] = 99
     assert travel.plan("wf", "Dandelion", acct(41))[1][1] == 14  # nobody can change it by accident
     assert travel.plan("gtf", "dandelion", acct(41))[2] == ["walk", 39.0, ["s", "a"]]
+
+
+def test_presses_e_again_when_no_conversation_opens():
+    from honeyloop.game import Game
+    g, pressed, opens = Game.__new__(Game), [], [2]
+    g.wait, g.tap, g.end_talk = lambda s: None, pressed.append, lambda: True
+    g.prompts = lambda *words: True
+    g.talking = lambda: len(pressed) >= opens[0]
+    assert g.talk("polar") and pressed == ["e", "e"]
+    pressed.clear()
+    opens[0] = 99
+    assert not g.talk("polar") and len(pressed) == 3  # so it is tried again in ten minutes, not in an hour
+
+
+def test_looks_at_the_quests_sooner_when_a_goal_is_nearly_done():
+    e = engine(FakeGame(lambda g: []), bees=41)
+    e.board.pace = lambda: {"rose": 3e6}
+    e.cfg["quests"].update(check_minutes=4, smart=True)
+    now = [1000.0]
+    e.clock = lambda: now[0]
+    e.quests_at = 1000.0
+    e.quests = [quest(State.ACTIVE, goal("rose", 0, 60_000), giver="polar")]
+    now[0] += 45
+    assert e.quests_due("rose") and not e.quests_due() and not e.quests_due("cactus")
+    e.quests = [quest(State.ACTIVE, goal("rose", 0, 3e7), giver="polar")]
+    assert not e.quests_due("rose")
