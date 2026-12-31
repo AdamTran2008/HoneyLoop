@@ -119,12 +119,10 @@ def _serves(target, place):
 
 
 def with_forgotten(now, before):
-    """A quest looks complete when the line of its last open goal wasn't read. Goals that were
-    still open the last time can't just disappear, so put them back."""
+    """A finished goal stays in the list, marked as complete. So one that was open the last time
+    and isn't there at all now just wasn't read: put it back, or we would leave too early."""
     same = before and re.sub(r"\W", "", now.title.lower()) == re.sub(r"\W", "", before.title.lower())
-    # A pollen goal of which only the words were read counts as "other".
-    vague = any(o.action == "other" and "pollen" in o.target.lower().replace(" ", "") for o in now.objectives)
-    if now.state is not State.COMPLETE and not (now.state is State.ACTIVE and vague) or not same:
+    if now.state not in (State.COMPLETE, State.ACTIVE) or not same:
         return now
     seen = {(o.action, o.target) for o in now.objectives}
     gone = tuple(o for o in before.objectives if not o.done and o.action in (*FARMED, "kill")

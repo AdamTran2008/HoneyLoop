@@ -77,7 +77,7 @@ def _flatten(ops, account):
             yield op
 
 
-def plan(kind, place, account):
+def _plan(kind, place, account):
     """kind: gtf = to field, wf = field to hive, gtq = to quest giver."""
     if kind == "gtq" and place in VIA:
         near, rest = VIA[place]
@@ -98,6 +98,19 @@ def plan(kind, place, account):
     return steps
 
 
+# Changes to Natro's routes: (kind, place) -> {number of the step: the step instead}.
+# Rose: 9 tiles to the left ended in the fence of Sunflower Field, where we got stuck every time.
+# The opening is right before it, beside the big gift. That can hold us up, so walk on to the hives.
+CHANGED = {("wf", "rose"): {6: ["walk", 6.7, ["a"]], 10: ["walk", 22, ["w"]]}}
+
+
+def plan(kind, place, account):
+    steps = _plan(kind, place, account)
+    for n, step in CHANGED.get((kind, key_of(place)), {}).items():
+        steps[n] = step
+    return steps
+
+
 def seconds(tiles, account):
     return tiles * 4 / account.move_speed
 
@@ -110,6 +123,10 @@ def duration(steps, account):
 
 # The short cut over the ramp ended below the Red Booster in 4 of 5 tries, and the glide to the
 # Strawberry Dispenser missed 4 of 4.
+# When a walk home doesn't end at the hives we are mostly behind the fence of Sunflower Field, where a
+# big sunflower blocks the way round it. So take a run-up, jump over the fence and go on to the hives.
+OVER_THE_FENCE = [["walk", 2, ["s"]], ["down", "w"], ["travel", 1], ["tap", "space", 1], ["travel", 18],
+                  ["up", "w"], ["walk", 1.5, ["s"]], ["walk", 35, ["d"]], ["walk", 2.7, ["s"]]]
 SHAKY = {("gtb", "red"), ("gtc", "strawberrydis")}
 
 

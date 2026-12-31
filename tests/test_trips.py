@@ -736,3 +736,56 @@ def test_a_goal_of_which_the_number_was_not_read_keeps_what_was_known():
     before = quest(State.ACTIVE, goal("dandelion", 30e6, 57e6), giver="brown")
     now = quest(State.ACTIVE, Objective("other", "Collect 57,000,000 Pollen from the Dandelion Field", False), giver="brown")
     assert "dandelion" in [o.target for o in with_forgotten(now, before).objectives]
+
+
+def test_the_field_messages_also_tell_that_we_died():
+    import numpy as np
+    from honeyloop.game import Game
+    from honeyloop.questlog import Line
+    g, texts = Game.__new__(Game), [["+2 Honey (from Stump Field)"], ["You died! Your bees must recover at the hive."], []]
+
+    class Done:
+        def __init__(self, lines): self.lines = lines
+        def done(self): return True
+        def result(self): return [Line(t, 0, 9) for t in self.lines]
+    g._reader = type("R", (), {"later": lambda self, image: Done(texts.pop(0) if texts else [])})()
+    g._field_read, g._field_at, image, seen = None, 0.0, np.zeros((900, 1600, 3), np.uint8), []
+    for _ in range(4):
+        g.field_messages(image)
+        seen.append(g.died)
+    assert seen == [False, False, True, False]
+
+
+def test_an_open_goal_can_not_just_disappear_from_an_active_quest():
+    from honeyloop.quests import with_forgotten
+    before = quest(State.ACTIVE, want("red"), want("pumpkin"), giver="brown")
+    unread = quest(State.ACTIVE, want("pumpkin"), giver="brown")
+    finished = quest(State.ACTIVE, want("red", True), want("pumpkin"), giver="brown")
+    assert [o.target for o in with_forgotten(unread, before).objectives] == ["pumpkin", "red"]
+    assert with_forgotten(finished, before) == finished
+
+
+def test_goes_round_the_fence_before_giving_up_a_full_backpack():
+    g = FakeGame(lambda g: [])
+    e = engine(g, bees=41)
+    tries = []
+    g.home, g.bag = False, 90.0
+
+    def find_hive():
+        tries.append(1)
+        g.home = len(tries) == 2
+        return g.home
+    g.find_hive = find_hive
+    e.go = lambda kind, place: None
+    e.go_home("rose")
+    assert len(tries) == 2 and e.respawns == 0 and g.bag == 90.0
+    g.home, g.find_hive = False, lambda: False
+    e.go_home("rose")
+    assert e.respawns == 1  # the last resort
+
+
+def test_the_way_home_from_rose_avoids_the_fence():
+    from honeyloop import travel
+    steps = travel.plan("wf", "rose", acct(41))
+    assert steps[6] == ["walk", 6.7, ["a"]] and steps[10] == ["walk", 22, ["w"]]
+    assert travel.plan("wf", "rose", acct(41)) == steps  # Natro's own data stays as it is

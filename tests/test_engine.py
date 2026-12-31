@@ -181,6 +181,7 @@ class FakeGame(Keys):
     def locked(self): return False
     def end_talk(self): return True
     event_quests = ()
+    died = False
     def other_prompt(self): return None
 
     def talk(self, name=None):

@@ -764,6 +764,11 @@ class Engine:
             self.go("wf", field)
             if self.game.find_hive():
                 return
+            # A respawn would throw away all of the pollen, so try once more from here.
+            self.log("The hive isn't here, trying to jump over the fence")
+            travel.follow(travel.OVER_THE_FENCE, self.account, self.game)
+            if self.game.find_hive():
+                return
             why = "walked home but couldn't find the hive pad"
             self.slot_doubt = self.clock() - self.slot_at > self.SLOT_EVERY
         except RouteError as e:
@@ -835,12 +840,14 @@ class Engine:
                     if other := referee.add(game.field_messages(image)):
                         self.strayed = other
                         return "strayed"
+                    if game.died:
+                        return "died"  # and are at the hive now
                 bag, spent = game.backpack(), now - start
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now
                     g.returning = False
                 elif now - rose > 2 and "youdied" in game.news(image):
-                    return "died"  # and are at the hive now
+                    return "died"
                 elif gathered and now - rose > self.RETRACE_AFTER:
                     if not g.returning:
                         self.stayed = False

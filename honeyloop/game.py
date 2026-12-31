@@ -25,6 +25,7 @@ class Game:
         self._news, self._news_text, self._news_at = None, "", 0.0
         self._field_read, self._field_at = None, 0.0
         self.event_quests = []  # as last read
+        self.died = False
         self._looked = self._seen_ui = time.perf_counter()
 
     def focus(self):
@@ -491,11 +492,14 @@ class Game:
     def field_messages(self, image):
         """What the messages at the bottom right say about fields, as [(message, field)]. Read in
         the background: this returns the reading that was started by the call before."""
+        self.died = False  # the same messages tell that as well
         out, waiting, now = [], self._field_read, time.perf_counter()
         if waiting is not None and now - self._field_at < 15:  # else it is about an earlier place
             if not waiting.done():
                 return out
-            out = questlog.fields_in(l.text for l in waiting.result())
+            lines = [l.text for l in waiting.result()]
+            out = questlog.fields_in(lines)
+            self.died = "youdied" in re.sub(r"\W", "", "".join(lines)).lower()
         h, w = image.shape[:2]
         self._field_at = now
         self._field_read = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
