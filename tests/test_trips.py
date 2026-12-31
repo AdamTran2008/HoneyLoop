@@ -675,3 +675,25 @@ def test_learns_how_fast_a_field_gives_pollen():
     e.count_pollen("stump", before, 240)
     e.count_pollen("rose", before, 240)
     assert e.board.pace() == {"stump": 2e5}
+
+
+def test_dying_twice_in_a_field_gives_it_a_rest():
+    e = engine(FakeGame(lambda g: []), bees=41)
+    now = [1000.0]
+    e.clock = lambda: now[0]
+    assert not e.give_rest("stump")
+    now[0] += 300
+    assert e.give_rest("stump") and "stump" in e.blocked
+    now[0] += 600
+    assert not e.give_rest("rose") and "rose" not in e.blocked
+
+
+def test_farming_ends_when_the_game_says_we_died():
+    g = FakeGame(lambda g: [quest(State.ACTIVE, want("stump"))], dead_fields=("stump",))
+    g.news = lambda image: "youdied"
+    e = engine(g, bees=41)
+    e.account = acct(41)
+    g.field = "stump"
+    e.read_quests()
+    start = e.clock()
+    assert e.farm("stump", 10) == "died" and e.clock() - start < 10

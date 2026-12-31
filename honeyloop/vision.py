@@ -297,8 +297,12 @@ def health_bars(image):
     n, _, stats, _ = cv2.connectedComponentsWithStats(green | red, connectivity=4)
     bars = []
     for x, y, bw, bh, area in stats[1:n]:
-        if bw < 20 or bh < 4 or bw < 3 * bh or area < 0.85 * bw * bh or y < h * 0.1:
+        if bw < 20 or bh < 4 or bw < 3 * bh or area < 0.5 * bw * bh or y < h * 0.1:
             continue
+        if area < 0.85 * bw * bh:  # "HP: 115" is written in it: then the edges have to be solid
+            part = (green | red)[y:y + bh, x:x + bw] > 0
+            if bh < 10 or min(part[1].mean(), part[-2].mean(), part[:, 1].mean(), part[:, -2].mean()) < 0.85:
+                continue
         bars.append((int(x + bw / 2), int(y + bh / 2),
                      float((green[y:y + bh, x:x + bw] > 0).sum() / area)))
     return bars

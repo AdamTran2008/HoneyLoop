@@ -139,3 +139,14 @@ def test_faces_the_last_hive_which_has_no_wall_on_its_left():
         last.append(vision.last_hive(image))
     assert np.argmax(scores) == 0 and scores[0] > 0.16 > max(scores[1:])
     assert last == [True, False, False, False]
+
+
+def test_a_health_bar_with_its_number_inside():
+    image = np.zeros((900, 1600, 3), np.uint8)
+    image[400:440, 700:970] = (68, 231, 31)
+    cv2.putText(image, "HP: 115", (775, 431), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 5)
+    (x, y, left), = vision.health_bars(image)
+    assert abs(x - 835) < 3 and abs(y - 420) < 3 and left > 0.95
+    leaves = np.zeros((900, 1600, 3), np.uint8)  # a loose heap of the same colour isn't a bar
+    leaves[400:440:2, 700:970] = leaves[400:440, 700:970:4] = (68, 231, 31)
+    assert not vision.health_bars(leaves)

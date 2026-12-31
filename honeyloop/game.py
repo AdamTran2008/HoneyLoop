@@ -36,7 +36,7 @@ class Game:
         """Are we in Bee Swarm now, and not only in Roblox?"""
         for _ in range(6):
             image = self.grabber.grab(self.hwnd) if self.hwnd else None
-            if image is None or vision.disconnected(image):
+            if image is None or server.kicked(image):
                 return False
             if vision.ui_offset(image) is not None:
                 return True
@@ -132,7 +132,7 @@ class Game:
             if now - self._looked > 15 or vision.ui_offset(image) is not None:
                 self._seen_ui = now  # (after a pause, start counting again)
             self._looked = now
-            if vision.disconnected(image):
+            if server.kicked(image):
                 raise server.Lost("Disconnected")
             if now - self._seen_ui > 40:
                 raise server.Lost("Not in the game any more")
@@ -483,7 +483,7 @@ class Game:
         if self._news is None or self._news.done():
             if self._news is not None:
                 text = " ".join(l.text for l in self._news.result()).lower().replace(" ", "")
-                self._news_text = " ".join(re.findall(r"(?<=defeated)\w+|youdied", text))
+                self._news_text = " ".join(re.findall(r"(?<=eated)\w+|youdied", text))
             h, w = image.shape[:2]
             self._news = self.reader.later(image[int(h * .8):h, int(w * .78):w].copy())
         return self._news_text
@@ -814,6 +814,7 @@ class Game:
         """Loses unconverted pollen. The engine only calls this when it is lost."""
         self.release()
         self.end_talk()
+        self.close_bee()  # a click near a hive can have opened a bee's card
         self.menu("quest", False)
         for key in ("esc", "r", "enter"):
             self.tap(key)

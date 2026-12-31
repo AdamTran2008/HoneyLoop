@@ -34,6 +34,7 @@ def goal_name(o):
 class Engine:
     IDLE_LIMIT = 25         # seconds without the pollen number changing = not in the field
     RETRACE_AFTER = 5       # seconds without it changing = go back the way we came
+    REST = 3600             # seconds to leave a field alone after dying or getting lost there twice
     MAX_FAILS = 2           # then skip that field for the rest of the session
     avoid, place = frozenset(), None
     ERRANDS = 90            # seconds of visits and jobs on one trip home; the rest waits
@@ -64,6 +65,7 @@ class Engine:
         self.dark, self.sprinkled, self.used = 0, None, {}
         self.slot_doubt, self.slot_at = False, float("-inf")
         self.givers, self.fails, self.blocked = GiverPolicy(), {}, set()
+        self.trouble, self.resting = {}, {}  # field -> when we died or got lost there; until when it rests
         for giver in GIVERS:  # who had no quest for us, also before a restart
             left = self.board.done.get(f"nothing:{giver}", float("-inf")) + self.givers.NOTHING - self.board.now()
             if left > 0:
@@ -547,7 +549,7 @@ class Engine:
                     return "died" + health()
                 if not defeated and job.key in news:
                     seen, defeated = now, True  # maybe our bees were faster than us
-                if seen is None and now - start > (25 if job.kind == "vicious" else 10):
+                if seen is None and now - start > (25 if job.kind == "vicious" else 12):
                     return "not there"
                 if seen is not None and now - seen > 7 and (defeated or not boss):
                     return "killed"
@@ -829,6 +831,8 @@ class Engine:
                 if game.pollen_changed():
                     gathered, rose = gathered or now > start + 1, now
                     g.returning = False
+                elif now - rose > 2 and "youdied" in game.news(image):
+                    return "died"  # and are at the hive now
                 elif gathered and now - rose > self.RETRACE_AFTER:
                     if not g.returning:
                         self.log(f"{field}: no pollen, going back the way we came")
@@ -1008,6 +1012,9 @@ class Engine:
             else:
                 current = None
         self.trip = self.clock()
+        for f in [f for f, until in self.resting.items() if self.trip > until]:
+            del self.resting[f]
+            self.blocked.discard(f)
         if current is None and not alt:
             self.visit_givers()
             self.visit_for_event()
@@ -1053,9 +1060,11 @@ class Engine:
             self.go_home(self.strayed)
             self.convert()
             return field
-        if ended == "drifted":  # the walk home starts in the field, so it can't work from here
-            self.respawn("no pollen for a while, so we must have left the field")
-            return field
+        if ended in ("drifted", "died"):  # the walk home starts in the field, so it can't work from here
+            self.respawn("we died" if ended == "died" else "no pollen for a while, so we must have left the field")
+            self.sprinkled = None
+            self.count_honey(field, before, self.clock() - began)  # so it learns how poor it is there
+            return None if self.give_rest(field) else field
         self.centre()
         self.go_home(field)
         self.convert()
@@ -1064,6 +1073,19 @@ class Engine:
             self.rotation += 1
             self.field_time = 0.0
         return field if ended in ("full", "interrupt") else None
+
+    def give_rest(self, field):
+        """Dying or getting lost twice in half an hour: something there is too strong for us, like
+        the Stump Snail. True if the field is left alone for a while."""
+        now = self.clock()
+        self.trouble[field] = [t for t in self.trouble.get(field, []) if now - t < 1800] + [now]
+        if len(self.trouble[field]) < 2:
+            return False
+        self.trouble.pop(field)
+        self.blocked.add(field)
+        self.resting[field] = now + self.REST
+        self.log(f"Leaving {travel.title(field)} alone for an hour, it went wrong there twice")
+        return True
 
     def count_honey(self, field, before, seconds):
         """From arriving in the field until the last pollen is honey. The bees make some on the way."""

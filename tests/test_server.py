@@ -52,7 +52,7 @@ def test_join_tries_again_and_falls_back_to_a_public_server(monkeypatch):
 def test_the_old_server_is_not_taken_for_the_new_one(monkeypatch):
     screens = [22] * 6 + [None] * 3 + [22] * 4 + ["too late"]
     monkeypatch.setattr(server.window, "find", lambda: 5)
-    monkeypatch.setattr(server.vision, "disconnected", lambda im: False)
+    monkeypatch.setattr(server, "kicked", lambda im: False)
     monkeypatch.setattr(server.vision, "ui_offset", lambda im: screens.pop(0))
 
     class Never(threading.Event):
@@ -274,3 +274,11 @@ def test_signed_out_ends_it_with_a_clear_message(monkeypatch):
     g.rejoin = rejoin
     with pytest.raises(RuntimeError, match="Sign in to Roblox"):
         engine(g).run()
+
+
+def test_disconnected_needs_the_words_as_well(monkeypatch):
+    monkeypatch.setattr(server.vision, "disconnected", lambda im: True)
+    monkeypatch.setattr(server, "middle_text", lambda im: ["736936/4105664"])
+    assert not server.kicked(None)
+    monkeypatch.setattr(server, "middle_text", lambda im: ["Disconnected", "(Error Code: 277)", "Reconnect"])
+    assert server.kicked(None)

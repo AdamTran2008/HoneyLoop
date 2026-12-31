@@ -64,16 +64,27 @@ def others(seen=(), fetch=None):
     return found
 
 
+def middle_text(image):
+    """The lines of text in the middle of the window."""
+    global _reader
+    if _reader is None:
+        from .questlog import Reader
+        _reader = Reader()
+    h, w = image.shape[:2]
+    return [line.text for line in _reader(image[h // 5:4 * h // 5, w // 4:3 * w // 4].copy() if h > 300 else image)]
+
+
+def kicked(image):
+    """The "Disconnected" box. Something in the game can look like its title, and leaving a good
+    server costs a minute, so its words have to be there as well."""
+    return vision.disconnected(image) and bool(re.search(
+        "disconnect|reconnect|errorcode|connectionlost", re.sub(r"[^a-z]", "", " ".join(middle_text(image)).lower())))
+
+
 def signed_out(image, words=None):
     """Roblox's first screen, with Create Account and Sign In in the middle."""
-    global _reader
     if words is None:
-        if _reader is None:
-            from .questlog import Reader
-            _reader = Reader()
-        h, w = image.shape[:2]
-        middle = image[h // 5:4 * h // 5, w // 4:3 * w // 4] if h > 300 else image
-        words = [line.text for line in _reader(middle)]
+        words = middle_text(image)
     words = {re.sub(r"\W", "", t).lower() for t in words}
     return "createaccount" in words and bool(words & {"signin", "login"})
 
@@ -94,7 +105,7 @@ def wait_until_in(grabber, stopped, seconds=240, leaving=False):
                 window.show(hwnd)
             good = 0
             continue
-        if vision.disconnected(image):
+        if kicked(image):
             return None
         inside = vision.ui_offset(image) is not None
         if leaving:
@@ -145,4 +156,4 @@ def in_game(grabber):
 def stuck(grabber):
     hwnd = window.find()
     image = grabber.grab(hwnd) if hwnd else None
-    return image is not None and vision.disconnected(image)
+    return image is not None and kicked(image)
