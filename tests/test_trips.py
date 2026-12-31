@@ -872,6 +872,28 @@ def test_steps_back_from_a_neighbouring_field_once(monkeypatch):
 def test_goes_home_when_the_way_back_is_not_found(monkeypatch):
     import honeyloop.engine as engine_module
     monkeypatch.setattr(engine_module, "path_is_behind", lambda image: False)
-    e = engine(FakeGame(lambda g: []), bees=41)
+    g = FakeGame(lambda g: [])
+    held = []
+    g.hold = lambda keys: held.append("".join(keys))
+    g.travel = lambda tiles: None
+    e = engine(g, bees=41)
     start = e.clock()
     assert not e.step_back("w") and e.clock() - start < 20
+    assert held == ["w", "d", "w", "a", "w", "a", "w", ""]  # a planter can stand in the way
+
+
+def test_the_reason_names_who_really_needs_the_field():
+    from honeyloop.quests import reason
+    quests = [quest(State.ACTIVE, goal("any", 0, 5e8)), quest(State.ACTIVE, goal("white", 1.1e8, 1.5e8), giver="spirit")]
+    assert reason(quests, "pumpkin") == "Spirit Bear needs 40M more white pollen from here."
+    assert reason(quests, "pepper").startswith("Black Bear needs 500M more")
+
+
+def test_every_neighbouring_field_has_a_way_back():
+    from honeyloop import travel
+    for (ours, other), (key, tiles) in travel.BACK.items():
+        assert {ours, other} <= set(travel.FIELD_BEES) and key in "wasd" and (tiles or key == "w")
+    held = []
+    g = FakeGame(lambda g: [])
+    g.hold, g.travel = lambda keys: held.append("".join(keys)), held.append
+    assert engine(g, bees=41).step_back("w", 14) and held == ["w", 14, ""]

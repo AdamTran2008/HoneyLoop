@@ -94,14 +94,14 @@ def short(n):
 
 
 def reason(quests, place):
-    """In plain words, who needs this field: "Brown Bear needs 31.9M more pollen here." """
-    for q in quests:
-        if q.state is State.ACTIVE:
-            for o in sorted(q.objectives, key=lambda o: o.target == "any"):  # name the field first
-                if o.action in FARMED and not o.done and _serves(o.target, place):
-                    kind = f"{o.target} " if o.target in COLOR_FIELDS else ""
-                    left = f"{short(o.need - o.have)} more " if o.need > o.have else ""
-                    return f"{GIVERS[q.giver][0]} needs {left}{kind}{'goo' if o.action == 'goo' else 'pollen'} from here."
+    """In plain words, who needs this field: "Brown Bear needs 31.9M more pollen here." Pollen from
+    any field is never why we came, so that is only named if nothing else fits."""
+    goals = [(q, o) for q in quests if q.state is State.ACTIVE for o in q.objectives
+             if o.action in FARMED and not o.done and _serves(o.target, place)]
+    for q, o in sorted(goals, key=lambda g: key_of(g[1].target) == "any"):
+        kind = f"{o.target} " if o.target in COLOR_FIELDS else ""
+        left = f"{short(o.need - o.have)} more " if o.need > o.have else ""
+        return f"{GIVERS[q.giver][0]} needs {left}{kind}{'goo' if o.action == 'goo' else 'pollen'} from here."
     return "No quest needs a field right now, so this is the next one on your list."
 
 

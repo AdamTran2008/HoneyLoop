@@ -846,9 +846,9 @@ class Engine:
                             return "strayed"
                         crossed, self.stayed = now, False
                         self.log(f"This is {travel.title(other)}, stepping back into {travel.title(field)}")
-                        if not self.step_back(way):
+                        if not self.step_back(*way):
                             return "strayed"
-                        g.came_back(way)
+                        g.came_back(way[0])
                         referee.others, asked, held = [], self.clock() + 6, ()  # it keeps what it has seen
                         last = rose = self.clock()
                         continue
@@ -923,21 +923,26 @@ class Engine:
                     if job.group == "bugs" and ("gtf", field) in job.stops:
                         self.board.stamp(job, field)
 
-    def step_back(self, way):
+    def step_back(self, way, tiles=None):
         """Out of a neighbouring field into our own. False if we can't tell that we got there."""
         game = self.game
-        game.hold({way})
         try:
-            if way != "w":
-                game.travel(9)
+            if tiles:
+                game.hold({way})
+                game.travel(tiles)
                 return True
-            gone, last = 0.0, self.clock()
-            while gone < 30:  # tiles
-                if path_is_behind(game.frame()):
-                    game.travel(4)
-                    return True
-                now = self.clock()
-                gone, last = gone + (now - last) * game.pace() / 4, now
+            for aside, tiles in (("", 0), ("d", 5), ("a", 10), ("a", 5)):  # round a planter
+                if aside:
+                    game.hold({aside})
+                    game.travel(tiles)
+                game.hold({"w"})
+                gone, last = 0.0, self.clock()
+                while gone < 16:  # tiles
+                    if path_is_behind(game.frame()):
+                        game.travel(4)
+                        return True
+                    now = self.clock()
+                    gone, last = gone + (now - last) * game.pace() / 4, now
             return False
         finally:
             game.hold(())
