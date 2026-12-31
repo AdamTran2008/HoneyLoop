@@ -102,3 +102,28 @@ def test_a_gift_for_another_bear_is_not_a_goal_of_this_quest():
              Line("Collect 300,000,000 Pollen from the Stump Field. 5/300,000,000", 120, 140)], 900)
     (goals,) = log.quests.values()
     assert [o.target for o in goals.values()] == ["stump"]
+
+
+def test_two_quests_that_want_the_same_field_are_not_mixed_up():
+    def page(*texts):
+        return [Line(t, 20 + 40 * n, 36 + 40 * n) for n, t in enumerate(texts)]
+    clover = "Collect 4OOoO Pollen from the CloverField 0/40.000"
+    log = Log()
+    log.add(page("Polar Bear: Exotic Salad", "Collect 60.000 Pollen from the Rose Field Complete!", clover, "Sway Away",
+                 "Collect 50.000.000 Pollen from the Clover Field 4.634.338/50.000.000"), 900)
+    log.add(page("Collect 60.000 Pollen from the Rose Field Complete!", clover, "Sway Away",
+                 "Collect 50.000.000 Pollen from the Clover Field 4.634.338/50.000.000",
+                 "Collect 50.000.000 Pollen from the Sunflower Field 1/50.000.000"), 900)
+    log.add(page(clover, "Sway Away", "Collect 50.000.000 Pollen from the Clover Field 4.634.338/50.000.000"), 900)
+    need = {t[:5]: {o.target: o.need for o in goals.values() if not o.done} for t, goals in log.quests.items()}
+    assert need == {"Polar": {"clover": 40_000}, "Sway ": {"clover": 50_000_000, "sunflower": 50_000_000}}
+
+
+def test_a_quest_cut_in_two_by_the_page_keeps_its_goal():
+    def page(*texts):
+        return [Line(t, 20 + 40 * n, 36 + 40 * n) for n, t in enumerate(texts)]
+    log = Log()
+    log.add(page("Brown Bear: X", "Collect 50.000.000 Pollen from the Clover Field 1/50.000.000", "Polar Bear: Exotic Salad"), 900)
+    log.add(page("Collect 40.000 Pollen from the Clover Field 0/40.000"), 900)
+    goals = {t[:5]: [o.need for o in g.values()] for t, g in log.quests.items()}
+    assert goals == {"Brown": [50_000_000], "Polar": [40_000]}

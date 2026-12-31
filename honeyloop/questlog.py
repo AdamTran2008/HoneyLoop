@@ -203,13 +203,23 @@ def unread(text):
     return None
 
 
+def amount(text):
+    """The digits of the first number: "Collect 4OOoO Pollen" -> "40000"."""
+    m = re.search(r"\d[\doO.,]*", text)
+    return re.sub(r"\D", "", m[0].lower().replace("o", "0")) if m else ""
+
+
+def alike(a, b):
+    return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 1.0
+
+
 class Log:
     """Collects pages while scrolling and turns them into quests."""
 
     def __init__(self):
         self.quests = {}   # title -> {objective key: Objective}
         self.title = None
-        self.last_page = {}  # objective -> the quest it belonged to on the previous page
+        self.last_page = {}  # objective -> [(quest, amount)] it belonged to on the previous page
         self.ended = False
 
     def add(self, lines, height):
@@ -231,11 +241,15 @@ class Log:
                 self.quests.setdefault(self.title, {})
             else:
                 # Above the first title, an overlapping line keeps the quest it had before.
+                # Two quests can both want pollen from Clover, so the amount has to fit as well.
+                size = amount(b.text)
                 if not titled:
-                    self.title = self.last_page.get((o.action, key), self.title)
+                    fits = [(alike(size, s), t) for t, s in self.last_page.get((o.action, key), ())]
+                    if fits and max(fits)[0] > 0.7:
+                        self.title = max(fits)[1]
                 if self.title is None:
                     continue
-                owners[o.action, key] = self.title
+                owners.setdefault((o.action, key), []).append((self.title, size))
                 gift = re.search(r"to\s?give\s?to\s?(\w+?)\s?bear", b.text, re.I)
                 if gift and gift[1].lower() in GIVERS and gift[1].lower() not in (
                         giver_of(self.title), event_giver(self.title)):
