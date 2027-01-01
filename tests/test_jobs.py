@@ -325,6 +325,20 @@ def test_a_countdown_on_the_prompt_sets_the_timer():
     assert 1200 < e.board.ready_in(JOBS["clock"]) < 1362
 
 
+def test_a_dispenser_that_gives_nothing_because_we_have_enough_waits():
+    from honeyloop.game import Game
+    g = Game.__new__(Game)
+    g.frame, g.tap = lambda: None, lambda key: 1 / 0
+    g.banner = lambda image: "You Already Have 10 or More Ant Passes"
+    assert g.press_e("pass") == "enough"
+    g = FakeGame(lambda g: [])
+    e = engine(g)
+    e.board.cfg["jobs"]["on"] = ["antpass"]
+    g.press_e, e.farmed = lambda *words: "enough", True
+    e.do_jobs()
+    assert e.board.ready_in(JOBS["antpass"]) > 3 * 3600
+
+
 def test_bugs_that_return_quickly_cannot_stop_us_from_gathering():
     g = FakeGame(lambda g: [])
     e = engine(g, bees=10)

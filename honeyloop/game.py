@@ -584,12 +584,16 @@ class Game:
         return False
 
     def press_e(self, *words, seek=True):
-        """Use the thing in front of us, if its prompt has one of these words. True, False if there is no prompt, or the seconds left
-        when it says it isn't ready yet."""
+        """Use the thing in front of us, if its prompt has one of these words. True, False if there
+        is no prompt, the seconds left when it says it isn't ready yet, or "enough" when it gives
+        nothing because we have so many ("You Already Have 10 or More Ant Passes")."""
         for _ in range(8):
             image = self.frame()
-            if (left := stats.countdown(self.banner(image))) is not None:
+            said = self.banner(image)
+            if (left := stats.countdown(said)) is not None:
                 return left
+            if re.search(r"already *have.*more", said, re.I):
+                return "enough"
             if self.prompts(*words):
                 self.tap("e")
                 self.wait(1.2)

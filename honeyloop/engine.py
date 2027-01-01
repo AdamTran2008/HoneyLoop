@@ -454,6 +454,9 @@ class Engine:
             elif result == "locked":
                 self.log(f"{job.label} isn't unlocked yet. {job.note}")
                 self.board.ready_at(job, 12 * HOUR)
+            elif result == "enough":
+                self.log(f"{job.label}: you have as many as you can hold, so it waits a few hours")
+                self.board.ready_at(job, 4 * HOUR)
             elif job.group != "planters":
                 each = place if job.group == "bugs" else None
                 self.board.stamp(job, each, ok=result in ("killed", "used", "played")
