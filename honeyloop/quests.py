@@ -154,11 +154,12 @@ QUICK, HOPELESS = 15, 240  # minutes
 
 def minutes(goal, field, pace):
     """How long this goal would still take there. `pace` is pollen a minute per field, as measured;
-    a field without a measurement is taken to be like the middle one. None if we can't tell."""
+    a field without a measurement is taken to be one of the weaker ones, so that a field we know to be
+    good wins. None if we can't tell."""
     if not pace or goal.action != "collect" or goal.need <= goal.have or not _serves(goal.target, field):
         return None
     known = sorted(pace.values())
-    return (goal.need - goal.have) / max(pace.get(field, known[len(known) // 2]), 1)
+    return (goal.need - goal.have) / max(pace.get(field, known[len(known) // 4]), 1)
 
 
 def worth_it(quests, account, blocked, pace):

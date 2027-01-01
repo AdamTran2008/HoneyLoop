@@ -661,12 +661,19 @@ def test_nearly_done_goals_first_and_hopeless_ones_last():
     def pick(quests, current=None, pace=pace):
         return next_field(quests, acct(41), current, order=order, pace=pace)
     assert pick([black, brown, polar], "stump") == "sunflower"  # seconds of work
-    assert pick([black, brown], "stump") == "dandelion"  # 1.5 M a minute is assumed: 23 minutes
+    assert pick([black, brown], "stump") == "dandelion"  # not measured, but under 4 hours
     spirit = quest(State.ACTIVE, goal("stump", 3e6, 2e7), giver="spirit")
     assert pick([black, brown, spirit]) == "dandelion"  # 85 minutes for Spirit Bear, but Brown comes first
     assert pick([black, spirit]) == "stump"
     assert pick([black], "stump") == "stump"  # nothing better to do
     assert pick([black, brown, polar], pace={}) == "stump"  # nothing measured: the order decides
+
+
+def test_a_field_known_to_be_good_beats_an_unknown_one():
+    from honeyloop.quests import next_field
+    brown = quest(State.ACTIVE, goal("blue", 81e6, 1e8), giver="brown")
+    pace = {"stump": 2e5, "sunflower": 9e5, "pinetree": 1.8e6, "pepper": 3.7e6, "strawberry": 2.8e6, "rose": 2.3e6}
+    assert next_field([brown], acct(41), pace=pace) == "pinetree"  # not Bamboo, as it once did
 
 
 def test_learns_how_fast_a_field_gives_pollen():
