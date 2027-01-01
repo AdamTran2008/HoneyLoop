@@ -1,10 +1,12 @@
 import ctypes
 
+import cv2
+import numpy as np
 import pytest
 
 from honeyloop import keys
 from honeyloop.config import load, save
-from honeyloop.policy import Detection, Gatherer, keys_for
+from honeyloop.policy import Detection, Gatherer, direction, keys_for
 from training import label, train
 
 W, H = 1000, 1000
@@ -416,3 +418,51 @@ def test_comes_back_slantwise():
     assert g.pos[0] > 9 and g.pos[1] > 9 and g.homing  # at the near right corner
     g.came_back(("d",))
     assert g.pos == (-14.0, 0.0)
+
+
+def scene(x, y):
+    """A picture of uneven ground, seen from (x, y)."""
+    rng = np.random.default_rng(1)
+    world = cv2.resize(rng.integers(0, 255, (60, 60, 3), np.uint8), (1200, 1200))
+    return world[300 + int(y):660 + int(y), 200 + int(x):840 + int(x)].copy()
+
+
+def walk(g, seconds, wall, x=0.0, y=0.0):
+    """Lets it walk with a wall all along y = 0 that ends at x = `wall`."""
+    used = []
+    for n in range(int(seconds * 10)):
+        keys = g.step([], W, H)
+        dx, dy = direction(keys)
+        g.moved(keys, 0.1, 28)
+        x += dx * 2.8
+        y += dy * 2.8 if y + dy * 2.8 >= 0 or x > wall else -y
+        if n % 2:
+            image = scene(x, y)
+            image[:60] = n % 250  # the numbers on top keep changing
+            g.stuck.look(image)
+        used.append(keys)
+    return x, y, used
+
+
+def test_walking_against_a_post_it_finds_the_way_round():
+    g = Gatherer(CFG, PRI)
+    g._step = lambda *a: ("w",)  # as in Blue Flower, where it did this for nine minutes
+    x, y, used = walk(g, 12, wall=12)
+    assert used[:30] == [("w",)] * 30
+    assert ("d",) in used and x > 12 and y < 0
+
+
+def test_walking_freely_or_standing_still_is_not_being_stuck():
+    g = Gatherer(CFG, PRI)
+    g._step = lambda *a: ("d",)
+    assert set(walk(g, 8, wall=0)[2]) == {("d",)}
+    g = Gatherer(CFG, PRI)
+    g._step = lambda *a: ()
+    assert set(walk(g, 8, wall=0)[2]) == {()}
+
+
+def test_without_pictures_it_never_says_stuck():
+    g = Gatherer(CFG, PRI)
+    for _ in range(100):
+        g.moved(("w",), 0.1, 28)
+    assert g.stuck.way_out(()) is None

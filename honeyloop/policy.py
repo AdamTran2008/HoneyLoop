@@ -5,6 +5,9 @@ Screen convention: +x is right, +y is down. 'w' walks up the screen.
 import math
 from dataclasses import dataclass
 
+import cv2
+import numpy as np
+
 
 @dataclass(frozen=True)
 class Detection:
@@ -44,6 +47,45 @@ def direction(keys):
     return x / n, y / n
 
 
+class Stuck:
+    """Are we walking against something? Then the picture stays the same, apart from the bees.
+    Standing still gives a difference of 0 to 2 (of 255), walking nearly always more than 15."""
+    AFTER, TRY, SAME = 3.0, 1.2, 2.5  # seconds walking on the spot, seconds for each way out
+
+    def __init__(self):
+        self.before = None
+        self.walked = self.still = 0.0  # seconds walked since the picture changed; seen to be in vain
+        self.way, self.keep = None, 0.0  # the keys that got us away, and how long to hold them on
+
+    def look(self, image):
+        small = cv2.resize(image, (64, 36), interpolation=cv2.INTER_AREA)[7:]  # without the numbers on top
+        small = small.astype(np.float32).mean(axis=2)
+        # The median, because bees and numbers cover less than half of the picture.
+        if self.before is None or np.median(np.abs(small - self.before)) > self.SAME:
+            if self.still >= self.AFTER and self.way:
+                self.keep = self.TRY  # else we'd walk straight back to where we were stuck
+            self.before, self.walked, self.still = small, 0.0, 0.0
+        else:
+            self.still = self.walked
+
+    def moved(self, dt):
+        self.walked += dt
+        self.keep = max(0.0, self.keep - dt)
+
+    def way_out(self, inwards):
+        """Other keys to try, or None while nothing is wrong. First along one side of what is in
+        front of us, then the other ways; backwards last, as there can be a ledge."""
+        if self.keep:
+            return self.way
+        if self.still < self.AFTER:
+            return None
+        side = "a" if "a" in inwards else "d"
+        other = OPPOSITE[side]
+        ways = [(side,), (other,), ("w", side), ("w", other), ("s", side), ("s", other), ("s",), ("w",)]
+        self.way = ways[int((self.still - self.AFTER) / self.TRY) % len(ways)]
+        return self.way
+
+
 class Gatherer:
     def __init__(self, cfg, priority):
         self.cfg, self.priority = cfg, priority
@@ -55,11 +97,13 @@ class Gatherer:
         self.path = []          # [keys, studs] walked lately, newest last
         self.returning = False  # we left the field: retrace the path backwards
         self.homing = False     # we went too far from the middle
+        self.stuck = Stuck()
         self.ground = None      # a ground.Ground, once we stand in the middle of a field
 
     def look(self, image):
         """Correct our position with what the picture shows. Half of the way at a time, because
         bees and bubbles hide parts of the field."""
+        self.stuck.look(image)
         if self.ground:
             seen = self.ground.look(image, self.pos)
             self.pos = tuple((a + b) / 2 for a, b in zip(self.pos, seen))
@@ -70,6 +114,7 @@ class Gatherer:
             self.clock += dt
             self.chasing += dt
             return
+        self.stuck.moved(dt)
         x, y = direction(keys)
         self.pos = (self.pos[0] + x * dt * speed, self.pos[1] + y * dt * speed)
         self.clock += dt
@@ -116,6 +161,10 @@ class Gatherer:
         """Return the keys to hold right now. Off the field any way back is fine, but on it we
         never step over the edge: some fields end at a ledge that is too high to climb again."""
         keys = self._step(detections, width, height)
+        inwards = self.ground.inwards() if self.ground and self.ground.middle is not None else ()
+        if keys and (out := self.stuck.way_out(inwards)):
+            self.target = None
+            return out
         if not keys or not self.ground or self.returning:
             return keys
         # At the edge every step but one can be closed. Standing there until the token is gone

@@ -496,7 +496,7 @@ def test_walks_to_the_middle_before_walking_home():
     e.gatherer.pos = (30.0, -20.0)
     held, g.bag = [], 50
     g.hold = held.append
-    g.frame = lambda: setattr(g, "time", g.time + 0.1)
+    g.frame = lambda: setattr(g, "time", g.time + 0.1) or np.zeros((360, 640, 3), np.uint8)
     e.centre()
     assert held[0] == ("s", "a") or set(held[0]) == {"a", "s"}
     x, y = e.gatherer.pos
